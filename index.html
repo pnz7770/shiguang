@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f5e7da">
+<title>拾光集 · 私人回忆存档</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236c9fbe'/%3E%3Ctext x='16' y='23' font-size='18' text-anchor='middle' fill='%23f5e7da' font-family='serif' font-weight='bold'%3E拾%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- 锁屏 -->
+<div id="lock-overlay" class="lock-overlay hidden" role="dialog" aria-modal="true" aria-label="解锁">
+  <div class="lock-card">
+    <div class="lock-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    </div>
+    <h1 class="lock-title">拾光集</h1>
+    <p class="lock-sub">输入访问密码</p>
+    <form id="lock-form" autocomplete="off">
+      <input id="lock-input" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="访问密码">
+    </form>
+    <p id="lock-error" class="lock-error hidden">密码不对，再试一次</p>
+    <button id="lock-unlock" class="btn btn-primary">解锁</button>
+  </div>
+</div>
+
+<!-- 框架内页面 -->
+<div class="page" id="page">
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <a class="brand" href="#/home" id="brand-link">
+      <span class="brand-cn">拾光集</span>
+      <span class="brand-en">SHIGUANG ARCHIVE</span>
+    </a>
+    <div class="topbar-actions">
+      <span id="sync-badge" class="sync-badge" title="同步状态">
+        <span class="sync-dot" id="sync-dot"></span>
+        <span id="sync-text">本地模式</span>
+      </span>
+      <a class="btn btn-ghost" href="#/settings" id="nav-settings">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </a>
+      <a class="btn btn-primary" href="#/write">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>新回忆</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- 主视图容器：按路由切换 -->
+  <main class="main" id="main">
+
+    <!-- 时间线首页 -->
+    <section id="view-home" class="view">
+      <div class="home-head">
+        <h1 class="home-title">每一段时光<br>都值得收好。</h1>
+        <p class="home-sub" id="home-count"></p>
+        <div class="search-row">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="search-input" type="search" placeholder="搜索回忆的标题、正文或标签…" aria-label="搜索回忆">
+        </div>
+      </div>
+
+      <div id="first-run" class="first-run hidden">
+        <h2>欢迎使用拾光集</h2>
+        <p>这是一个只属于你自己的回忆存档。要开始云端保存，只需三步：</p>
+        <ol>
+          <li><strong>建仓库</strong> — 在 GitHub 新建一个<strong>私有</strong>仓库（如 <code>memories</code>）</li>
+          <li><strong>建令牌</strong> — 到 GitHub → Settings → Developer settings → <strong>Fine-grained tokens</strong>，新建一个令牌，权限只勾选这一个仓库的 <strong>Contents: Read and write</strong></li>
+          <li><strong>填进来</strong> — 点右上角「设置」，把仓库名和令牌填好，点「测试并保存」</li>
+        </ol>
+        <p class="first-run-note">在那之前，你也可以直接开始写——内容会先存在这台设备上，配置好后自动同步。</p>
+        <a class="btn btn-primary" href="#/write">写下第一段回忆</a>
+      </div>
+
+      <div id="timeline" class="timeline"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <p class="empty-title">这里还空着</p>
+        <p class="empty-sub">写下第一段回忆，把时间存起来。</p>
+        <a class="btn btn-primary" href="#/write">开始写</a>
+      </div>
+    </section>
+
+    <!-- 写作/编辑 -->
+    <section id="view-write" class="view hidden">
+      <div class="editor-head">
+        <a class="btn btn-ghost" href="#/home" id="editor-back">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          <span>返回</span>
+        </a>
+        <button id="write-save" class="btn btn-primary">
+          <span>收好这段回忆</span>
+        </button>
+      </div>
+      <div class="editor-body">
+        <input id="write-title" class="write-title" type="text" placeholder="给这段回忆起个标题" maxlength="80" aria-label="标题">
+        <div class="editor-meta">
+          <label class="meta-field">
+            <span class="meta-label">日期</span>
+            <input id="write-date" type="date" aria-label="日期">
+          </label>
+          <label class="meta-field">
+            <span class="meta-label">标签</span>
+            <input id="write-tags" type="text" placeholder="用逗号分隔，如：旅行, 家人" aria-label="标签">
+          </label>
+          <label class="meta-field">
+            <span class="meta-label">天气 / 心情</span>
+            <input id="write-mood" type="text" placeholder="可选，如：晴 · 释怀" maxlength="20" aria-label="天气或心情">
+          </label>
+        </div>
+        <textarea id="write-text" class="write-text" placeholder="那天发生了什么？慢慢写，不着急。" aria-label="正文"></textarea>
+        <div class="editor-images">
+          <p class="images-label">配图</p>
+          <div id="image-list" class="image-list"></div>
+          <label class="image-add">
+            <input id="image-input" type="file" accept="image/*" multiple class="hidden">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" y="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+            <span>添加照片</span>
+            <em>会自动压缩，单张约几百 KB</em>
+          </label>
+        </div>
+        <button id="write-delete" class="btn btn-danger hidden">删除这段回忆</button>
+      </div>
+    </section>
+
+    <!-- 阅读 -->
+    <section id="view-entry" class="view hidden">
+      <div class="reader" id="reader"></div>
+    </section>
+
+    <!-- 设置 -->
+    <section id="view-settings" class="view hidden">
+      <div class="settings">
+        <a class="btn btn-ghost" href="#/home">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          <span>返回</span>
+        </a>
+        <h1 class="settings-title">设置</h1>
+
+        <section class="settings-section">
+          <h2>GitHub 云端存档</h2>
+          <p class="section-desc">回忆保存在你的 GitHub 私有仓库里，换设备也不丢。令牌用 fine-grained 类型，只授权这一个仓库的 Contents 读写权限，即使泄露也影响有限。</p>
+          <div class="field">
+            <label for="cfg-repo">仓库（格式：用户名/仓库名）</label>
+            <input id="cfg-repo" type="text" placeholder="例如：zhangsan/memories" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="cfg-token">Fine-grained 令牌</label>
+            <input id="cfg-token" type="password" placeholder="github_pat_…" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="cfg-branch">分支</label>
+            <input id="cfg-branch" type="text" value="main" autocomplete="off">
+          </div>
+          <div class="settings-actions">
+            <button id="cfg-save" class="btn btn-primary">测试并保存</button>
+            <button id="cfg-clear" class="btn btn-ghost">清除配置</button>
+            <span id="cfg-status" class="cfg-status"></span>
+          </div>
+          <details class="howto">
+            <summary>不知道令牌怎么建？展开看图文步骤</summary>
+            <ol>
+              <li>打开 GitHub → 右上角头像 → <strong>Settings</strong></li>
+              <li>左侧最下方 <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong></li>
+              <li>点 <strong>Generate new token</strong>，名字随便写（如 shiguang）</li>
+              <li>有效期建议选 <strong>90 天</strong>，到期重建一个就行（90 天内网站会一直可用）</li>
+              <li>下方 <strong>Repository access</strong> 选 <strong>Only select repositories</strong>，勾选你存回忆的那个仓库</li>
+              <li>展开 <strong>Repository permissions</strong>，找到 <strong>Contents</strong>，选 <strong>Read and write</strong>，其余全部不动</li>
+              <li>点 <strong>Generate token</strong>，立刻复制（只显示一次），粘贴到上面的输入框</li>
+            </ol>
+          </details>
+        </section>
+
+        <section class="settings-section">
+          <h2>历史版本</h2>
+          <p class="section-desc">每次保存都会在仓库里留一个版本，误删误改可以找回。</p>
+          <button id="btn-history" class="btn btn-ghost">查看历史版本</button>
+        </section>
+
+        <section class="settings-section">
+          <h2>备份</h2>
+          <p class="section-desc">导出包含全部文字和照片的完整备份文件，建议定期导出一份存到网盘。</p>
+          <div class="settings-actions">
+            <button id="btn-export" class="btn btn-ghost">导出全部备份</button>
+            <label class="btn btn-ghost import-label">
+              导入备份
+              <input id="import-input" type="file" accept="application/json" class="hidden">
+            </label>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h2>访问密码</h2>
+          <p class="section-desc">给这个设备上的页面加一道锁。密码只存在本机（浏览器里），防随手翻看，不是银行级加密。</p>
+          <div class="settings-actions">
+            <button id="btn-lock-set" class="btn btn-ghost">设置密码</button>
+            <button id="btn-lock-off" class="btn btn-ghost hidden">取消密码</button>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h2>关于</h2>
+          <p class="section-desc">拾光集 · 静态单页应用，无服务器、无追踪。数据只存在于你的 GitHub 仓库和这台设备的浏览器里。</p>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 历史版本弹层 -->
+<div id="history-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="历史版本">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>历史版本</h2>
+      <button class="modal-close" data-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="history-list" class="history-list"></div>
+  </div>
+</div>
+
+<!-- 确认弹层 -->
+<div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="确认">
+  <div class="modal modal-small">
+    <div class="modal-head">
+      <h2 id="confirm-title">确定吗？</h2>
+      <button class="modal-close" data-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p id="confirm-text" class="confirm-text"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close>取消</button>
+      <button id="confirm-ok" class="btn btn-danger">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 密码设置弹层 -->
+<div id="lockset-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="设置密码">
+  <div class="modal modal-small">
+    <div class="modal-head">
+      <h2>设置访问密码</h2>
+      <button class="modal-close" data-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="lockset-form" autocomplete="off">
+      <input id="lockset-input" type="password" inputmode="numeric" placeholder="4 位以上数字或字母" autocomplete="new-password" aria-label="新密码">
+    </form>
+    <p id="lockset-error" class="lock-error hidden">至少 4 位</p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close>取消</button>
+      <button id="lockset-ok" class="btn btn-primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
