@@ -33,3 +33,22 @@ body:has(#steam-view[open]){overflow:hidden}
 #steam-view summary{cursor:pointer;font-size:20px}
 @media(max-width:680px){#steam-view{height:100dvh;border-radius:0}#steam-years{gap:2px}#steam-view button{font-size:13px;padding:6px}#steam-view header{padding:10px 2%}.podium{grid-template-columns:1fr}.totals div{width:28%}#steam-view #season button{font-size:10px}.gameHero{padding-top:24%}#month-detail{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.podium a:hover{transform:none}}
+
+.vintage{background:linear-gradient(160deg,#251039,#101722)}
+.eraKeys,.eraRow{display:flex;align-items:center;gap:14px}
+.eraKeys{margin:14px 0;flex-wrap:wrap}
+#steam-view .eraKeys button{font-size:15px;padding:6px;color:white;background:none;border-bottom:2px solid transparent;border-radius:0}
+#steam-view .eraKeys button[aria-pressed=true]{border-color:var(--dot)}
+.eraKeys button:before{content:'';display:inline-block;background:var(--dot);width:10px;height:10px;margin-right:6px}
+.eraRow svg{width:26%;overflow:visible}
+.eraRow path{opacity:.58;cursor:pointer;transform-origin:0 0;transition:transform .2s,opacity .2s;stroke:#1b1329;stroke-width:1}
+.eraRow .chosen{opacity:1;transform:scale(1.07)}
+.eraRow div{flex:1;align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding:18px;font-size:14px;border-radius:8px}
+.eraRow strong{font-size:clamp(32px,5vw,56px);line-height:1.2}
+.eraRow b{font-size:17px;margin:6px 0}
+.personal{background:var(--era);color:#0c1122;position:relative}
+.community{border:2px dotted var(--era);color:var(--era)}
+.vintage small{display:block;margin-top:18px;color:#bcc6da}
+@media(max-width:680px){.eraRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}.eraRow svg{grid-column:span 2;width:170px;justify-self:center}.eraRow div{padding:10px;font-size:12px}.eraRow b{font-size:14px}.eraKeys{gap:3px}#steam-view .eraKeys button{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.eraRow path{transition:none}}
+

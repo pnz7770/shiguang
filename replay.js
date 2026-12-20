@@ -1,3 +1,40 @@
+function releaseChart(year,data,anchor){
+  const labels=['新品','近年作品','经典之作'];
+  const colors=['#ff8495','#b199ff','#53d3df'];
+  const descriptions=[year+' 年发行及提前游玩的新品',(year-data.cut)+' 至 '+(year-1)+' 年发行的游戏',(year-data.cut-1)+' 年及以前发行的游戏'];
+  const box=document.createElement('section');
+  box.className='chapter vintage';
+  box.innerHTML='<h2>游戏时间，留给了哪一代作品？</h2><div class="eraKeys"></div><div class="eraRow"><svg viewBox="-116 -116 232 232" aria-label="个人游戏时间分布"></svg><div class="personal"></div><div class="community"></div></div><small>按发行年份统计游戏时间。个人占比根据 Steam 分项汇总，全站沿用官方整数，合计可能略有偏差。</small>';
+  anchor.before(box);
+  const ring=box.querySelector('svg'),keys=box.querySelector('.eraKeys');
+  const sum=data.mine.reduce((a,b)=>a+b,0);
+  let angle=-Math.PI;
+  const point=(a,r)=>[Math.cos(a)*r,Math.sin(a)*r].join(',');
+  function choose(i){
+    box.style.setProperty('--era',colors[i]);
+    Array.from(keys.children).forEach((b,j)=>{
+      b.setAttribute('aria-pressed',i===j);
+      ring.children[j].classList.toggle('chosen',i===j);
+    });
+    const n=data.mine[i],value=n>0&&n<0.5?'＜1':Math.round(n);
+    box.querySelector('.personal').innerHTML='<strong>'+value+'%</strong><b>我的'+labels[i]+'占比</b>'+descriptions[i];
+    box.querySelector('.community').innerHTML='<strong>'+Number(data.global[i])+'%</strong><b>Steam 全站</b>所有玩家在这类游戏上花费的时间占比';
+  }
+  labels.forEach((label,i)=>{
+    const b=document.createElement('button');b.textContent=label;b.style.setProperty('--dot',colors[i]);keys.append(b);
+    const part=document.createElementNS(ring.namespaceURI,'path');
+    const end=angle+2*Math.PI*data.mine[i]/sum,large=end-angle>Math.PI?1:0;
+    part.setAttribute('d','M'+point(angle,100)+' A100 100 0 '+large+' 1 '+point(end,100)+' L'+point(end,51)+' A51 51 0 '+large+' 0 '+point(angle,51)+'Z');
+    part.setAttribute('fill',colors[i]);ring.append(part);angle=end;
+    for(const target of [b,part]){
+      target.onclick=()=>choose(i);
+      target.onmouseenter=()=>choose(i);
+    }
+    b.onfocus=()=>choose(i);
+  });
+  choose(0);
+}
+
 function setupReplay(getData){
   const modal=$('#steam-view'),body=$('#steam-body');
   const art=(game,hero=false)=>{
@@ -35,6 +72,7 @@ function setupReplay(getData){
       <section class="chapter"><details><summary>全部游玩记录 · 含试玩与测试</summary><div class="podium">${games.map(card).join('')}</div></details>
       <p>按 Steam 年度回顾统计，不代表完整自然年。未提供的月份留空，部分作品仅显示应用编号。</p>
       <a id="original-year" target="_blank" rel="noreferrer">打开 Steam 原始回顾 ↗</a></section>`);
+    if(r.eras) releaseChart(Number(year),r.eras,body.querySelector('.taste').closest('section'));
     if(/^https:\/\/store\.steampowered\.com\/replay\/\d+\//.test(r.url))$('#original-year').href=r.url;
     for(let m=1;m<=12;m++){
       const month=r.months.find(x=>x[0]===m),btn=document.createElement('button');
