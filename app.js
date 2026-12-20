@@ -135,7 +135,7 @@ function persist() {
   localStorage.setItem(LS_STATE, JSON.stringify({
     entries: state.entries,
     config: state.config,
-    sha: state.sha,
+    sha: state.sha, base:state.base,
     dirty: state.dirty,
     lastSync: state.lastSync,
   }));
@@ -150,6 +150,7 @@ function loadState() {
     if (s.config) state.config = { repo: '', token: '', branch: 'main', ...s.config };
     if (typeof s.sha === 'string' || s.sha === null) state.sha = s.sha;
     state.dirty = !!s.dirty;
+    state.base = s.base || (state.sha && !state.dirty ? revisions(state.entries) : null);
     state.lastSync = s.lastSync || null;
   } catch { /* 损坏则重新开始 */ }
 }
@@ -213,39 +214,57 @@ function updateBadge() {
 /** 拉取远端 entries.json 并与本地合并（本地较新的条目保留） */
 async function pullRemote() {
   const cfg = state.config;
+  const previousSha=state.sha;
   const data = await ghApi(`/repos/${cfg.repo}/contents/${FILE_MAIN}?ref=${encodeURIComponent(cfg.branch)}`, { notFoundOk: true });
   if (!data) return false; // 远端还没有文件
+  if (state.dirty || cfg !== state.config || previousSha!==state.sha) return false;
   const remote = JSON.parse(base64ToUtf8(data.content));
+  if (!Array.isArray(remote.entries)) throw Error('云端档案格式异常');
   state.sha = data.sha;
-  if (!Array.isArray(remote.entries)) return false;
-
-  if (state.dirty) {
-    // 本地有待推送的改动：按 id 合并，同一 id 取 updatedAt 较新者
-    const map = new Map(remote.entries.map(e => [e.id, e]));
-    for (const e of state.entries) {
-      const r = map.get(e.id);
-      if (!r || (e.updatedAt || 0) > (r.updatedAt || 0)) map.set(e.id, e);
-    }
-    state.entries = [...map.values()];
-    await pushEntries(); // 把合并结果推回去
-  } else {
-    state.entries = remote.entries;
-    state.lastSync = Date.now();
-  }
+  state.entries = remote.entries;
+  state.base = revisions(state.entries);
+  state.lastSync = Date.now();
   persist();
   return true;
 }
 
 /** 把本地 entries 推到仓库（含未上传的本地图片） */
+function revisions(entries){
+  return Object.fromEntries(entries.map(e=>[e.id,e.updatedAt||e.createdAt||0]));
+}
+// 两端都改过的条目保留副本。没有基准的旧设备保留两边的记录。
+function reconcile(local,remote,base){
+  const out=new Map(remote.map(e=>[e.id,e]));
+  const left=new Map(local.map(e=>[e.id,e]));
+  const l=revisions(local), r=revisions(remote);
+  for(const id of new Set([...out.keys(),...left.keys()])){
+    if(base && l[id]===base[id]) continue;
+    const entry=left.get(id);
+    if(base && r[id]===base[id]){
+      if(entry) out.set(id,entry); else out.delete(id);
+    }else if(entry && !out.has(id)) out.set(id,entry);
+    else if(entry && JSON.stringify(entry)!==JSON.stringify(out.get(id))){
+      const copy={...entry,id:uid(),title:(entry.title||'未命名')+'（本机副本）'};
+      out.set(copy.id,copy);
+    }
+  }
+  return [...out.values()];
+}
+async function verifyPrivate(){
+  const info=await ghApi('/repos/'+state.config.repo);
+  if(info.private!==true) throw Error('仅支持私有仓库，请检查存档设置');
+}
 async function pushEntries() {
   const cfg = state.config;
+  await verifyPrivate();
+  if(cfg!==state.config) throw Error("配置已更改");
 
   // 1) 上传所有 local 状态的图片
   for (const entry of state.entries) {
     for (const img of entry.images || []) {
       if (img.status !== 'local') continue;
       const blob = await idb.get(localKey(img.id));
-      if (!blob) { img.status = 'error'; continue; }
+      if (!blob) throw Error('缺少照片，已暂停同步');
       const path = `media/${entry.id}/${img.id}.jpg`;
       const res = await ghApi(`/repos/${cfg.repo}/contents/${path}`, {
         method: 'PUT',
@@ -262,25 +281,28 @@ async function pushEntries() {
       img.sha = res.content.sha;
       // 本地 blob 转为缓存
       await idb.set(cacheKey(path), blob);
-      await idb.del(localKey(img.id));
+      persist();
     }
   }
 
-  // 2) 更新 entries.json（sha 失效时重新拉取一次再推）
-  const payload = JSON.stringify({ app: 'shiguang', version: 1, savedAt: Date.now(), entries: state.entries });
-  try {
-    const res = await putMainFile(payload, state.sha);
-    state.sha = res.content.sha;
-  } catch (e) {
-    if (e.status === 409 || e.status === 422) {
-      const cur = await ghApi(`/repos/${cfg.repo}/contents/${FILE_MAIN}?ref=${encodeURIComponent(cfg.branch)}`, { notFoundOk: true });
-      state.sha = cur ? cur.sha : null;
-      const res = await putMainFile(payload, state.sha);
-      state.sha = res.content.sha;
-    } else {
-      throw e;
-    }
+  let entries=state.entries, sha=state.sha;
+  const snapshot=JSON.stringify(entries);
+  const send=()=>putMainFile(JSON.stringify({app:'shiguang',version:1,savedAt:Date.now(),entries}),sha);
+  let result;
+  try { result=await send(); }
+  catch(e){
+    if(![409,422].includes(e.status)) throw e;
+    const cur=await ghApi(`/repos/${cfg.repo}/contents/${FILE_MAIN}?ref=${encodeURIComponent(cfg.branch)}`);
+    const remote=JSON.parse(base64ToUtf8(cur.content));
+    if(!Array.isArray(remote.entries)||snapshot!==JSON.stringify(state.entries)) throw e;
+    entries=reconcile(state.entries,remote.entries,state.base);
+    sha=cur.sha;
+    result=await send();
   }
+  if(cfg!==state.config || snapshot!==JSON.stringify(state.entries)) throw Error('存档已变化，请重试');
+  state.entries=entries;
+  state.sha=result.content.sha;
+  state.base=revisions(entries);
   state.dirty = false;
   state.syncError = false;
   state.lastSync = Date.now();
@@ -336,7 +358,7 @@ async function syncNow(showToast) {
   }
   persist();
   updateBadge();
-  renderCurrentRoute();
+  if(currentRoute.name!=='write') renderCurrentRoute();
 }
 
 /* ---------------- 图片处理 ---------------- */
@@ -394,11 +416,11 @@ async function resolveImageURL(img) {
 
 /* ---------------- 路由 ---------------- */
 
-const views = ['home', 'write', 'entry', 'settings'];
+const views = ['home', 'archive', 'album', 'works', 'letters', 'write', 'entry', 'settings'];
 let currentRoute = { name: 'home', param: null };
 
 function parseRoute() {
-  const h = location.hash || '#/home';
+  const h = location.hash.split('?')[0] || '#/home';
   const parts = h.replace(/^#\//, '').split('/');
   const name = parts[0] || 'home';
   return { name: views.includes(name) ? name : 'home', param: parts[1] ? decodeURIComponent(parts[1]) : null };
@@ -411,14 +433,18 @@ function navigate() {
 }
 
 function showView(name) {
-  for (const v of views) $(`#view-${v}`).classList.toggle('hidden', v !== name);
+  const section = sections[name] ? 'archive' : name;
+  document.body.dataset.view = name;
+  for (const el of $$('.view')) el.classList.toggle('hidden', el.id !== 'view-' + section);
+  for (const el of $$('nav a')) el.classList.toggle('active', el.hash === '#/' + name);
 }
 
 function renderCurrentRoute() {
   revokeURLs();
   const { name, param } = currentRoute;
   showView(name);
-  if (name === 'home') renderHome();
+  if (name === 'home') studio();
+  else if (sections[name]) collection(name,param);
   else if (name === 'write') renderWrite(param);
   else if (name === 'entry') renderEntry(param);
   else if (name === 'settings') renderSettings();
@@ -432,24 +458,23 @@ function renderHome() {
   const list = $('#timeline');
   list.innerHTML = '';
 
-  const matched = state.entries
+  const matched = available(currentRoute.name).filter(e => !q || !sealed(e))
     .filter(e => !q ||
       (e.title || '').toLowerCase().includes(q) ||
       (e.text || '').toLowerCase().includes(q) ||
       (e.tags || []).some(t => t.toLowerCase().includes(q)))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
-  const total = state.entries.length;
+  const total = available(currentRoute.name).length;
   $('#home-count').textContent = total === 0
     ? ''
     : `共收好 ${total} 段回忆${state.dirty ? ' · 有未同步的改动' : ''}`;
 
-  $('#first-run').classList.toggle('hidden', hasConfig() || total > 0);
-  const showEmpty = matched.length === 0 && !(total === 0 && !hasConfig());
+  const showEmpty = !matched.length;
   $('#empty-state').classList.toggle('hidden', !showEmpty);
   if (showEmpty) {
     $('#empty-state .empty-title').textContent = q ? '没有找到相关回忆' : '这里还空着';
-    $('#empty-state .empty-sub').textContent = q ? `换个关键词试试，或清除搜索` : '写下第一段回忆，把时间存起来。';
+    $('#empty-state .empty-sub').textContent = q ? `换个关键词试试，或清除搜索` : sections[currentRoute.name][1];
     $('#empty-state .btn').classList.toggle('hidden', !!q);
   }
 
@@ -473,6 +498,11 @@ function renderHome() {
       const a = document.createElement('a');
       a.className = 'entry-item';
       a.href = `#/entry/${encodeURIComponent(e.id)}`;
+      if (sealed(e)) {
+        a.innerHTML = '<small>✉　时间胶囊</small><h3>将在 ' + esc(e.unlock) + ' 开启</h3>';
+        g.appendChild(a);
+        continue;
+      }
       const metaBits = [
         `<span><b>日期</b> ${esc(e.date || '—')}</span>`,
         (e.tags || []).length ? `<span><b>标签</b> ${esc(e.tags.join(', '))}</span>` : '',
@@ -488,7 +518,7 @@ function renderHome() {
 
       // 异步填缩略图
       const thumbs = a.querySelector('.entry-thumbs');
-      (e.images || []).slice(0, 3).forEach(async img => {
+      (e.images || []).slice(0, currentRoute.name==='album' ? Infinity : 3).forEach(async img => {
         try {
           const url = await resolveImageURL(img);
           if (!url) return;
@@ -515,6 +545,7 @@ async function renderWrite(id) {
   draftImages = [];
   const isEdit = !!id;
   const entry = isEdit ? state.entries.find(e => e.id === id) : null;
+  if (sealed(entry)) { location.hash='#/letters'; return; }
   if (isEdit && !entry) { location.hash = '#/home'; return; }
 
   $('#write-title').value = entry ? entry.title || '' : '';
@@ -528,6 +559,7 @@ async function renderWrite(id) {
   if (entry) {
     draftImages = (entry.images || []).map(i => ({ ...i }));
   }
+  restoreDraft(entry);
   renderImageList();
 }
 
@@ -543,36 +575,41 @@ function renderImageList() {
       <span class="image-state">${img.status === 'local' ? '待同步' : '已存档'}</span>`;
     cell.querySelector('.image-del').addEventListener('click', async () => {
       draftImages = draftImages.filter(x => x.id !== img.id);
-      await idb.del(localKey(img.id));
+      remember();
       renderImageList();
     });
     list.appendChild(cell);
-    idb.get(localKey(img.id)).then(b => {
-      if (b) cell.querySelector('img').src = trackURL(URL.createObjectURL(b));
-    });
+    resolveImageURL(img).then(url => { if(url) cell.querySelector('img').src=url; }).catch(()=>toast('照片暂时无法读取'));
   }
 }
 
 async function onImagesPicked(files) {
+  const draft=draftImages;
+  $('#write-save').disabled=true;
   for (const file of files) {
     try {
       toast('正在压缩照片…', 1500);
       const blob = await compressImage(file);
       const img = { id: uid(), name: file.name, status: 'local' };
       await idb.set(localKey(img.id), blob);
+      if(draft!==draftImages || currentRoute.name!=='write') return;
       draftImages.push(img);
     } catch (e) {
       toast(`「${file.name}」处理失败：${e.message}`);
     }
   }
-  renderImageList();
+  $('#write-save').disabled=false;
+  renderImageList(); remember();
 }
 
 async function onSaveClick() {
   const btn = $('#write-save');
   const title = $('#write-title').value.trim();
   const text = $('#write-text').value.trim();
-  if (!title && !text) { toast('写点什么再收好——标题或正文至少填一个'); return; }
+  const kind = $('#kind').value;
+  const unlock = kind==='letters' ? $('#unlock').value : '';
+  if(kind==='letters' && !unlock) return toast('请选择开启日期');
+  if (!title && !text && !draftImages.length) { toast('写点什么再收好——标题或正文至少填一个'); return; }
 
   btn.disabled = true;
   btn.querySelector('span').textContent = '正在收好…';
@@ -583,7 +620,7 @@ async function onSaveClick() {
   if (editingId) {
     entry = state.entries.find(e => e.id === editingId);
     Object.assign(entry, {
-      title, text, tags,
+      title, text, tags, kind, unlock,
       date: $('#write-date').value || localDateStr(),
       mood: $('#write-mood').value.trim(),
       images: draftImages.map(i => ({ ...i })),
@@ -592,7 +629,7 @@ async function onSaveClick() {
   } else {
     entry = {
       id: uid(),
-      title, text, tags,
+      title, text, tags, kind, unlock,
       date: $('#write-date').value || localDateStr(),
       mood: $('#write-mood').value.trim(),
       images: draftImages.map(i => ({ ...i })),
@@ -602,19 +639,25 @@ async function onSaveClick() {
     state.entries.unshift(entry);
   }
 
+  const key=draftKey();
+  const active=location.hash;
+  const original=localStorage.getItem(key);
   await saveAndSync(editingId ? '已更新，并同步到云端' : undefined);
 
+  const changed=original!==localStorage.getItem(key);
+  if(!changed) localStorage.removeItem(key);
   btn.disabled = false;
   btn.querySelector('span').textContent = '收好这段回忆';
+  if(changed || location.hash!==active) return;
+  if(sealed(entry)){location.hash='#/letters';return;}
   location.hash = `#/entry/${encodeURIComponent(entry.id)}`;
 }
 
 async function onDeleteClick() {
   const ok = await showConfirm('删除这段回忆？', '照片文件会保留在仓库里不占正文位置，但这条文字记录删除后只能从「历史版本」找回。');
   if (!ok) return;
-  const entry = state.entries.find(e => e.id === editingId);
   state.entries = state.entries.filter(e => e.id !== editingId);
-  for (const img of entry?.images || []) await idb.del(localKey(img.id));
+  localStorage.removeItem(draftKey());
   await saveAndSync('已删除');
   location.hash = '#/home';
 }
@@ -623,6 +666,7 @@ async function onDeleteClick() {
 
 async function renderEntry(id) {
   const entry = state.entries.find(e => e.id === id);
+  if(sealed(entry)){location.hash='#/letters';return;}
   const reader = $('#reader');
   if (!entry) {
     reader.innerHTML = `
@@ -689,25 +733,25 @@ async function onConfigSave() {
 
   status.textContent = '正在测试连接…'; status.className = 'cfg-status';
   const old = state.config;
+  const previous=structuredClone(state);
   state.config = { repo, token, branch };
   try {
-    await ghApi(`/repos/${repo}`);
+    await verifyPrivate();
     // 连接 OK，尝试把本地内容推上去（有远端则以远端为准合并）
     state.sha = null;
     const remote = await ghApi(`/repos/${repo}/contents/${FILE_MAIN}?ref=${encodeURIComponent(branch)}`, { notFoundOk: true });
     if (remote && !state.dirty && state.entries.length === 0) {
       const parsed = JSON.parse(base64ToUtf8(remote.content));
       state.entries = parsed.entries || [];
+      state.base=revisions(state.entries);
       state.sha = remote.sha;
       state.lastSync = Date.now();
-    } else if (remote && state.entries.length > 0) {
+    } else if (remote) {
       // 两边都有内容：按 updatedAt 合并
-      const map = new Map((JSON.parse(base64ToUtf8(remote.content)).entries || []).map(e => [e.id, e]));
-      for (const e of state.entries) {
-        const r = map.get(e.id);
-        if (!r || (e.updatedAt || 0) > (r.updatedAt || 0)) map.set(e.id, e);
-      }
-      state.entries = [...map.values()];
+      const incoming=JSON.parse(base64ToUtf8(remote.content)).entries;
+      if(!Array.isArray(incoming)) throw Error('云端档案格式异常');
+      state.entries=reconcile(state.entries,incoming,old.repo===repo && old.branch===branch?state.base:null);
+      state.base=revisions(incoming);
       state.sha = remote.sha;
       state.dirty = true;
       await pushEntries();
@@ -721,7 +765,7 @@ async function onConfigSave() {
     toast('云端存档已就绪');
     updateBadge();
   } catch (e) {
-    state.config = old;
+    Object.assign(state,previous); persist();
     status.textContent = `连接失败：${e.message}`;
     status.className = 'cfg-status err';
   }
@@ -729,7 +773,7 @@ async function onConfigSave() {
 
 function onConfigClear() {
   state.config = { repo: '', token: '', branch: 'main' };
-  state.sha = null;
+  state.sha = null; state.base=null;
   state.dirty = state.entries.length > 0;
   persist();
   renderSettings();
@@ -792,8 +836,9 @@ async function exportAll() {
   const media = [];
   for (const e of state.entries) {
     for (const img of e.images || []) {
-      if (img.status !== 'local') continue; // 已上传的无需备份
-      const blob = await idb.get(localKey(img.id));
+      const url=await resolveImageURL(img);
+      if(!url) throw Error('照片不完整，请检查连接再导出');
+      const blob=await fetch(url).then(r=>r.blob());
       if (blob) media.push({ entryId: e.id, imgId: img.id, name: img.name, data: await blobToBase64(blob) });
     }
   }
@@ -819,13 +864,22 @@ async function importAll(file) {
     if (!ok) return;
     const map = new Map(state.entries.map(e => [e.id, e]));
     for (const e of data.entries) map.set(e.id, e);
-    state.entries = [...map.values()];
     for (const m of data.media || []) {
       const bin = atob(m.data);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      await idb.set(localKey(m.imgId), new Blob([bytes], { type: 'image/jpeg' }));
+      const image=map.get(m.entryId)?.images?.find(i=>i.id===m.imgId);
+      if(!image) throw Error('照片索引不完整');
+      const blob=new Blob([bytes],{type:'image/jpeg'});
+      if(image.path && hasConfig() && state.entries.some(e=>e.images?.some(img=>img.path===image.path))) {
+        await idb.set(cacheKey(image.path),blob);
+      } else {
+        image.status='local';
+        if(image.path) {image.id=uid();delete image.path;delete image.sha;}
+        await idb.set(localKey(image.id),blob);
+      }
     }
+    state.entries=[...map.values()];
     await saveAndSync('备份导入完成');
     renderCurrentRoute();
   } catch (e) {
@@ -888,11 +942,17 @@ function bindEvents() {
   // 同步徽标点击重试
   $('#sync-badge').style.cursor = 'pointer';
   $('#sync-badge').addEventListener('click', () => {
-    if (state.syncError) syncNow(true);
+    if (!hasConfig()) location.hash='#/settings'; else if(currentRoute.name==='write') toast('先收好这段回忆再同步'); else syncNow(true);
   });
 
   // 写作
-  $('#write-save').addEventListener('click', onSaveClick);
+  $('#write-save').addEventListener('click', async()=>{
+    try {await onSaveClick();} catch(e){
+      $('#write-save').disabled=false;
+      $('#write-save span').textContent='重新保存';
+      toast('保存失败，请检查本机存储空间');
+    }
+  });
   $('#write-delete').addEventListener('click', onDeleteClick);
   $('#image-input').addEventListener('change', e => {
     if (e.target.files.length) onImagesPicked([...e.target.files]);
@@ -903,7 +963,7 @@ function bindEvents() {
   $('#cfg-save').addEventListener('click', onConfigSave);
   $('#cfg-clear').addEventListener('click', onConfigClear);
   $('#btn-history').addEventListener('click', openHistory);
-  $('#btn-export').addEventListener('click', exportAll);
+  $('#btn-export').addEventListener('click', ()=>exportAll().catch(e=>toast('备份中止：'+e.message)));
   $('#import-input').addEventListener('change', e => {
     if (e.target.files[0]) importAll(e.target.files[0]);
     e.target.value = '';
@@ -948,12 +1008,106 @@ function bindEvents() {
 
 async function boot() {
   loadState();
-  bindEvents();
+  bindEvents(); setupStudio();
   checkLockOnBoot();
   updateBadge();
   navigate();
   // 有配置则后台静默同步一次
-  if (hasConfig()) syncNow(false);
+  if (hasConfig() && currentRoute.name!=='write') syncNow(false);
+}
+
+const sections = {
+  archive:['记忆档案馆','按年份翻阅日常、作品与已经开启的信。'],
+  album:['光影相册','写一笔，添加照片，画面就会在这里汇集。'],
+  works:['创作馆','把画作、灵感和创作过程收藏在一起。'],
+  letters:['时间胶囊','给未来的自己写封信。开启日期只控制页面展示，备份和云端仍含原文。']
+};
+const sealed=e=>e?.kind==='letters' && e.unlock>localDateStr();
+function available(name){
+  return state.entries.filter(e=> name==='letters'?e.kind===name:!sealed(e) &&
+    (name==='album'?e.images?.length:name==='works'?e.kind===name:true));
+}
+function collection(name,param){
+  $('#section-title').textContent=sections[name][0];
+  $('#intro').textContent=sections[name][1];
+  for(const el of [$('#add-entry'),$('#empty-state .btn')]){
+    el.href='#/write'+(name==='works'||name==='letters'?'?'+name:'');
+    el.textContent=({letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
+  }
+  $('#search-input').value='';
+  renderHome();
+  if(param==='search') $('#search-input').focus();
+}
+function studio(){
+  const d=new Date(), hour=d.getHours();
+  $('#today').textContent=d.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  $('#hello').textContent=hour<6?'夜深了，还想写点什么？':hour<12?'早安，今天有什么期待？':hour<18?'今天，想写点什么？':'今天辛苦了，留下一点回忆吧。';
+  illuminate();
+  const latest=$('#latest');
+  latest.replaceChildren();
+  const records=available('archive').sort((x,y)=>y.updatedAt-x.updatedAt);
+  const anniversary=records.find(e=>e.date?.slice(5)===localDateStr().slice(5)&&e.date<localDateStr());
+  if(anniversary) records.unshift(...records.splice(records.indexOf(anniversary),1));
+  for(const e of records.slice(0,3)){
+    const link=document.createElement('a');
+    link.href='#/entry/'+encodeURIComponent(e.id);
+    link.innerHTML='<small>'+ (anniversary===e?'那年今日 · ':'') +esc(e.date||'')+'</small><h3>'+esc(e.title||'未命名')+'</h3><p>'+esc((e.text||'').slice(0,65))+'</p>';
+    latest.append(link);
+    if(e.images?.length) resolveImageURL(e.images[0]).then(url=>{
+      if(url){const img=new Image(); img.src=url; img.alt=''; link.prepend(img);}
+    }).catch(()=>{});
+  }
+  if(!records.length) latest.innerHTML='<a href="#/write">＋　写下第一段回忆</a><a href="#/settings">本机保存与云端设置 ›</a>';
+}
+function illuminate(){
+  const hour=new Date().getHours();
+  const dark=(localStorage.getItem('sg-light')|| (hour>=20||hour<6?'night':'day'))==='night';
+  $('.scene').classList.toggle('night',dark);
+  $('#lamp').textContent=dark?'☀ 暖阳':'☾ 夜色';
+}
+const fields=['write-title','write-text','write-tags','write-mood','write-date','kind','unlock'];
+function draftKey(){return 'sg-draft-'+(editingId||location.hash.split('?')[1]||'diary');}
+function remember(){
+  if(currentRoute.name!=='write') return;
+  try {
+    localStorage.setItem(draftKey(),JSON.stringify({values:fields.map(id=>$('#'+id).value),images:draftImages}));
+    $('#draft-note').textContent='草稿已存本机';
+    $('#discard').hidden=false;
+  } catch {toast('草稿未保存，请检查浏览器空间');}
+}
+function restoreDraft(entry){
+  $('#kind').value=entry?.kind||(['works','letters'].includes(location.hash.split('?')[1])?location.hash.split('?')[1]:'diary');
+  $('#unlock').value=entry?.unlock||'';
+  const draft=JSON.parse(localStorage.getItem(draftKey())||'null');
+  if(draft){
+    fields.forEach((id,i)=>$('#'+id).value=draft.values[i]);
+    draftImages=draft.images;
+  }
+  $('#seal').hidden=$('#kind').value!=='letters';
+  $('#discard').hidden=!draft;
+  $('#draft-note').textContent=draft?'已恢复本机草稿':'';
+}
+function setupStudio(){
+  $('.journal').onclick=e=>{e.preventDefault();$('#recent').scrollIntoView();};
+  $('#lamp').onclick=()=>{
+    localStorage.setItem('sg-light',$('.scene').classList.contains('night')?'day':'night');
+    illuminate();
+  };
+  $('#random').onclick=()=>{
+    const pool=available('archive');
+    if(!pool.length) return toast('书里还没有回忆，先写一笔吧。');
+    location.hash='#/entry/'+encodeURIComponent(pool[Math.floor(Math.random()*pool.length)].id);
+  };
+  $('#cloud').onclick=()=>toast('小团子醒了，替你看着书房呢。');
+  $('.editor-body').oninput=e=>{
+    $('#seal').hidden=$('#kind').value!=='letters';
+    if(fields.includes(e.target.id)) remember();
+  };
+  $('#discard').onclick=async()=>{
+    if(await showConfirm('舍弃这份草稿？','已正式保存的内容会保留。')){
+      localStorage.removeItem(draftKey());renderWrite(editingId);
+    }
+  };
 }
 
 boot();
