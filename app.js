@@ -514,6 +514,7 @@ function renderCurrentRoute() {
 
 /* ---------------- 首页 / 时间线 ---------------- */
 
+let drawAtlas;
 function renderHome() {
   queries.set(currentRoute.name,$('#search-input').value);
   const q = ($('#search-input').value || '').trim().toLowerCase();
@@ -524,6 +525,8 @@ function renderHome() {
   const cabinet=currentRoute.name==='cabinet';
   $('#drawers').hidden=!cabinet;
   if(cabinet) for(const btn of document.querySelectorAll('#drawers button'))btn.setAttribute('aria-pressed',btn.textContent===selectedDrawer);
+  $('#atlas').hidden=!cabinet;
+  if(cabinet){drawAtlas(q);return}
   const matched = available(currentRoute.name).filter(e=>!cabinet||selectedDrawer==='全部'||e.catalog?.drawer===selectedDrawer).filter(e => !q || !sealed(e))
     .filter(e => !q || Object.values(e.catalog||{}).join(' ').toLowerCase().includes(q) || (e.author||'').toLowerCase().includes(q) ||
       (e.date||'').includes(q) || (e.mood||'').toLowerCase().includes(q) ||
@@ -1246,6 +1249,7 @@ function openPhoto(image){
   dialog.showModal();
 }
 function setupStudio(){
+  drawAtlas=setupAtlas();
   for(const label of ['全部',...categories]){
     const b=document.createElement('button');b.textContent=label;
     b.onclick=()=>{selectedDrawer=label;renderHome()};

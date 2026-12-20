@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5e7da">
 <title>拾光集 · 私人回忆存档</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236c9fbe'/%3E%3Ctext x='16' y='23' font-size='18' text-anchor='middle' fill='%23f5e7da' font-family='serif' font-weight='bold'%3E拾%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=7"><link rel="stylesheet" href="room.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8"><link rel="stylesheet" href="room.css?v=8">
 </head>
 <body>
 
@@ -77,7 +77,33 @@
         </div>
       </div>
 
-      <details id="issue" hidden><summary>创刊号　·　鲸落在第二行　 /　ChatGPT</summary>
+      <section id="atlas" hidden>
+<div id="atlas-stats"></div>
+<div class="atlas-line"><small id="shelf-status"></small><button id="reload-atlas">刷新图鉴</button></div>
+<details id="yearbook"><summary>年度回顾 · Steam 与网易云</summary>
+<select id="metric" aria-label="年度排名指标"><option value="0">Steam 玩过游戏数</option><option value="1">网易云听过歌曲数</option><option value="2">网易云播放次数</option></select>
+<div id="ranking"></div>
+<p>按报告原文填写。每行依次为年份、玩过几款游戏、听过几首歌、播放几次。未知留空，不用歌单长度推算。点击排行可修改。</p>
+<textarea id="report" rows="3" aria-label="年度回顾数据" placeholder="示例（虚构）&#10;2025,18,930,5000&#10;2024,12,,3200"></textarea>
+<div class="atlas-line"><button id="template">下载 CSV 模板</button><label>选择 CSV<input type="file" id="csv" accept=".csv,.txt"></label><button id="import-years">保存年度数据</button></div>
+</details>
+<div class="atlas-line"><select id="marked" aria-label="收藏年份"></select>
+<select id="rated" aria-label="个人评分"><option value="">全部评分</option><option value="5">五星</option><option value="4">四星</option><option value="3">三星</option><option value="2">二星</option><option value="1">一星</option><option value="0">未评</option></select>
+<select id="sortby" aria-label="排序"><option value="date">最新收藏</option><option value="stars">评分优先</option><option value="title">名称排序</option></select><button id="pick">随便看看</button></div>
+<div class="atlas-line"><button id="newer">上一页</button><span id="atlas-page"></span><button id="older">下一页</button></div>
+<div id="wall"></div>
+<button id="atlas-backup">导出豆瓣图鉴与年度回顾（含封面）</button>
+</section>
+<dialog id="volume" aria-label="豆瓣收藏详情"><form id="v-form">
+<button type="button" id="v-close">关闭 ×</button><img id="v-img" alt="暂无封面"><p id="v-meta"></p>
+<label>名称<input id="v-title" type="text" required></label>
+<label>个人评分<select id="v-rating"><option value="0">未评分</option><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>
+<label>收藏日期<input id="v-date" type="date"></label>
+<label>作品信息<textarea id="v-info" rows="3"></textarea></label>
+<label>我的短评<textarea id="v-note" rows="3"></textarea></label>
+<p id="volume-error" role="alert"></p><button type="submit" class="btn btn-primary">保存修改</button> <button type="button" id="v-delete" class="btn btn-danger">删除</button>
+</form></dialog>
+<details id="issue" hidden><summary>创刊号　·　鲸落在第二行　 /　ChatGPT</summary>
 <p>深夜，画室的鲸从画布里游了出来。它经过照相馆，撞歪了三张晾着的海，最后在编辑室的一张稿纸上搁浅了。</p>
 <p>“别动。”Kimi 把打字机的滚筒往回拨了半格。</p>
 <p>鲸在第二行轻轻摆尾。第一行写着，今晚，海面平静。</p>
@@ -196,7 +222,7 @@
 
         <section class="settings-section">
           <h2>备份</h2>
-          <p class="section-desc">导出包含全部文字、照片和视频的完整备份文件，建议定期导出一份存到网盘。</p>
+          <p class="section-desc">豆瓣图鉴与年度回顾请在收藏柜单独导出。这里导出其他记录的文字、照片和视频，建议定期导出一份存到网盘。</p>
           <div class="settings-actions">
             <button id="btn-export" class="btn btn-ghost">导出全部备份</button>
             <label class="btn btn-ghost import-label">
@@ -280,6 +306,6 @@
 </dialog>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=7"></script>
+<script src="atlas.js?v=8"></script><script src="app.js?v=8"></script>
 </body>
 </html>
