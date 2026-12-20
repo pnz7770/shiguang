@@ -4,6 +4,7 @@ function setupAtlas(){
   const kinds={图书:'书单',影视:'影视',音乐:'歌单',游戏:'游戏'};
   const header='年份,Steam玩过游戏数,网易云听过歌曲数,网易云播放次数';
   let cfg, book, sha, busy=false, loading=false, page=0, key='', packs=new Map();
+  setupReplay(()=>book?.steam);
   const dialog=$('#volume');
   const msg=t=>$('#shelf-status').textContent=t;
   const path=name=>'/repos/'+cfg.repo+'/contents/cabinet/'+name+'.json';
@@ -88,7 +89,7 @@ function setupAtlas(){
     if(!values.length)$('#ranking').textContent='暂无此项数据，未填的年份不参与排名。';
     for(const [year,v] of values){
       const b=document.createElement('button');b.type='button';
-      b.textContent=year+' 年　'+v[metric].toLocaleString()+[' 款',' 首',' 次'][metric];
+      b.textContent=year+' 年'+(metric===0&&book?.steam?.[year]?.inferred?'（推算）':'')+'　'+v[metric].toLocaleString()+[' 款',' 首',' 次'][metric];
       b.style.setProperty('--bar',100*v[metric]/Math.max(1,values[0][1][metric])+'%');
       b.onclick=()=>$('#report').value=[year,...v].join(',');
       $('#ranking').append(b);
@@ -142,6 +143,7 @@ function setupAtlas(){
     if(cfg!==state.config){
       book=null;cfg=state.config;packs=new Map();$('#report').value='';$('#marked').value='';load();
     }
+    $('#steam-open').hidden=!book?.steam;
     const all=available('cabinet').map(local=>({local,category:local.catalog?.drawer,row:[local.title,local.catalog?.stars?.length,local.date,'',Object.values(local.catalog||{}).join(' '),null,[local.text,...(local.tags||[])].join(' ')]}));
     for(const [group,category] of Object.entries(kinds)){
       book?.catalog[group]?.forEach((row,index)=>all.push({group,index,row,category}));

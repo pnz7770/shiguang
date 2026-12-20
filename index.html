@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#f5e7da">
 <title>拾光集 · 私人回忆存档</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236c9fbe'/%3E%3Ctext x='16' y='23' font-size='18' text-anchor='middle' fill='%23f5e7da' font-family='serif' font-weight='bold'%3E拾%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=8"><link rel="stylesheet" href="room.css?v=8">
-</head>
+<link rel="stylesheet" href="styles.css?v=9"><link rel="stylesheet" href="room.css?v=9">
+<link rel="stylesheet" href="replay.css?v=9"></head>
 <body>
 
 <!-- 锁屏 -->
@@ -80,7 +80,7 @@
       <section id="atlas" hidden>
 <div id="atlas-stats"></div>
 <div class="atlas-line"><small id="shelf-status"></small><button id="reload-atlas">刷新图鉴</button></div>
-<details id="yearbook"><summary>年度回顾 · Steam 与网易云</summary>
+<button hidden id="steam-open">◈　Steam 年度回顾 <span>进入 ↗</span></button><details id="yearbook"><summary>年度回顾 · Steam 与网易云</summary>
 <select id="metric" aria-label="年度排名指标"><option value="0">Steam 玩过游戏数</option><option value="1">网易云听过歌曲数</option><option value="2">网易云播放次数</option></select>
 <div id="ranking"></div>
 <p>按报告原文填写。每行依次为年份、玩过几款游戏、听过几首歌、播放几次。未知留空，不用歌单长度推算。点击排行可修改。</p>
@@ -306,6 +306,6 @@
 </dialog>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="atlas.js?v=8"></script><script src="app.js?v=8"></script>
+<dialog id="steam-view" aria-label="Steam 年度回顾"><header><div id="steam-years"></div><button id="steam-close" aria-label="关闭回顾">✕</button></header><div id="steam-body"></div></dialog><script src="replay.js?v=9"></script><script src="atlas.js?v=9"></script><script src="app.js?v=9"></script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+#atlas #steam-open{width:100%;padding:15px 18px;text-align:left;margin:8px 0 14px;background:linear-gradient(115deg,#132336,#264459 70%,#185654);color:#a1f5de;letter-spacing:.08em;font-weight:bold}
+#steam-open span{float:right}
+#steam-view{width:min(1100px,100%);height:94dvh;max-height:100dvh;max-width:100vw;overflow:auto;overscroll-behavior:contain;background:#101722;color:#eef5ff;border:0;padding:0;border-radius:18px;font:16px/1.6 system-ui}
+#steam-view::backdrop{background:#040810e6}
+body:has(#steam-view[open]){overflow:hidden}
+#steam-view header,#steam-years,.totals,#season,.taste{display:flex;align-items:center;gap:12px}
+#steam-view header{position:sticky;top:0;background:#101722f5;z-index:2;justify-content:space-between;padding:12px 4%}
+#steam-view button{background:none;color:white;border:0;font:inherit;padding:6px 10px;border-radius:7px}
+#steam-view button:hover,#steam-view button[aria-pressed=true]{color:#101722;background:var(--glow)}
+.gameHero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(125deg,#123454,#305363);padding:8% 6% 4%}
+.gameHero img,.gameHero:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.gameHero:after{content:'';background:linear-gradient(90deg,#091421dd,transparent),linear-gradient(transparent 35%,#101722);z-index:-1}
+.gameHero h1{font:900 clamp(78px,13vw,158px)/1 system-ui;color:var(--glow);margin:0;letter-spacing:-.07em}
+#steam-view h2{font:bold clamp(22px,3vw,34px)/1.2 system-ui;margin:18px 0 8px}
+#steam-view p{color:#c3d0df;margin:8px 0 20px}
+.totals{padding:2% 6%;justify-content:space-between;flex-wrap:wrap}
+.totals div{display:grid;font-size:14px}.totals strong,.podium strong{font-size:32px;color:var(--glow)}
+.chapter{padding:4% 6%;border-bottom:1px solid #ffffff20}
+.podium{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+.podium a{display:flex;flex-direction:column;overflow:hidden;background:#1c2939;border-radius:12px;color:white;text-decoration:none;padding:0 0 15px;transition:transform .25s}
+.podium a:hover{transform:translateY(-4px)}
+.podium img{width:100%;aspect-ratio:460/215;object-fit:cover;margin-bottom:14px}
+.podium a>:not(img){margin-inline:14px}.podium small{color:#afc4db}.podium strong{margin-top:auto}
+.podium meter{width:calc(100% - 28px)}.podium meter::-webkit-meter-optimum-value{background:var(--glow)}
+#season{height:175px;align-items:stretch;gap:4px}
+#steam-view #season button{display:flex;flex-direction:column;justify-content:end;align-items:center;flex:1;padding:6px 0;font-size:13px}
+#season i{background:var(--glow);width:62%;border-radius:5px;opacity:.65}
+#season button:is(:hover,[aria-pressed=true]) i{background:#123143}
+#month-detail{background:#1c2939;padding:14px 22px;margin-top:14px;border-radius:10px}
+#month-detail div{display:flex;justify-content:space-between;gap:14px}
+#month-detail b,.taste,#original-year{color:var(--glow)}
+.taste{flex-wrap:wrap;gap:12px 24px}
+#steam-view summary{cursor:pointer;font-size:20px}
+@media(max-width:680px){#steam-view{height:100dvh;border-radius:0}#steam-years{gap:2px}#steam-view button{font-size:13px;padding:6px}#steam-view header{padding:10px 2%}.podium{grid-template-columns:1fr}.totals div{width:28%}#steam-view #season button{font-size:10px}.gameHero{padding-top:24%}#month-detail{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.podium a:hover{transform:none}}
