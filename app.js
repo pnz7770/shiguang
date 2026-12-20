@@ -416,7 +416,7 @@ async function resolveImageURL(img) {
 
 /* ---------------- 路由 ---------------- */
 
-const views = ['home', 'archive', 'album', 'works', 'letters', 'write', 'entry', 'settings'];
+const views = ['home', 'archive', 'album', 'works', 'letters', 'press', 'write', 'entry', 'settings'];
 let currentRoute = { name: 'home', param: null };
 
 function parseRoute() {
@@ -458,8 +458,9 @@ function renderHome() {
   const list = $('#timeline');
   list.innerHTML = '';
 
+  $('#issue').hidden=currentRoute.name!=='press'||(!!q&&!$('#issue').textContent.toLowerCase().includes(q));
   const matched = available(currentRoute.name).filter(e => !q || !sealed(e))
-    .filter(e => !q ||
+    .filter(e => !q || (e.author||'').toLowerCase().includes(q) ||
       (e.title || '').toLowerCase().includes(q) ||
       (e.text || '').toLowerCase().includes(q) ||
       (e.tags || []).some(t => t.toLowerCase().includes(q)))
@@ -470,7 +471,7 @@ function renderHome() {
     ? ''
     : `共收好 ${total} 段回忆${state.dirty ? ' · 有未同步的改动' : ''}`;
 
-  const showEmpty = !matched.length;
+  const showEmpty = !matched.length && $('#issue').hidden;
   $('#empty-state').classList.toggle('hidden', !showEmpty);
   if (showEmpty) {
     $('#empty-state .empty-title').textContent = q ? '没有找到相关回忆' : '这里还空着';
@@ -504,7 +505,7 @@ function renderHome() {
         continue;
       }
       const metaBits = [
-        `<span><b>日期</b> ${esc(e.date || '—')}</span>`,
+        `${e.author?esc(e.author)+' · ':''}<span><b>日期</b> ${esc(e.date || '—')}</span>`,
         (e.tags || []).length ? `<span><b>标签</b> ${esc(e.tags.join(', '))}</span>` : '',
         e.mood ? `<span><b>天气</b> ${esc(e.mood)}</span>` : '',
       ].filter(Boolean).join('');
@@ -607,6 +608,8 @@ async function onSaveClick() {
   const title = $('#write-title').value.trim();
   const text = $('#write-text').value.trim();
   const kind = $('#kind').value;
+  const author=kind==='press'?$('#byline').value.trim():'';
+  if(kind==='press' && !author) return toast('请填写 AI 作者署名');
   const unlock = kind==='letters' ? $('#unlock').value : '';
   if(kind==='letters' && !unlock) return toast('请选择开启日期');
   if (!title && !text && !draftImages.length) { toast('写点什么再收好——标题或正文至少填一个'); return; }
@@ -620,7 +623,7 @@ async function onSaveClick() {
   if (editingId) {
     entry = state.entries.find(e => e.id === editingId);
     Object.assign(entry, {
-      title, text, tags, kind, unlock,
+      title, text, tags, kind, unlock, author,
       date: $('#write-date').value || localDateStr(),
       mood: $('#write-mood').value.trim(),
       images: draftImages.map(i => ({ ...i })),
@@ -629,7 +632,7 @@ async function onSaveClick() {
   } else {
     entry = {
       id: uid(),
-      title, text, tags, kind, unlock,
+      title, text, tags, kind, unlock, author,
       date: $('#write-date').value || localDateStr(),
       mood: $('#write-mood').value.trim(),
       images: draftImages.map(i => ({ ...i })),
@@ -675,7 +678,7 @@ async function renderEntry(id) {
     return;
   }
   const metaBits = [
-    `<span><b>日期</b> ${esc(entry.date || '—')}</span>`,
+    `${entry.author?esc(entry.author)+' · ':''}<span><b>日期</b> ${esc(entry.date || '—')}</span>`,
     (entry.tags || []).length ? `<span><b>标签</b> ${esc(entry.tags.join(', '))}</span>` : '',
     entry.mood ? `<span><b>天气</b> ${esc(entry.mood)}</span>` : '',
   ].filter(Boolean).join('');
@@ -683,7 +686,7 @@ async function renderEntry(id) {
   const paras = (entry.text || '').split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join('');
 
   reader.innerHTML = `
-    <a class="btn btn-ghost reader-back" href="#/home">
+    <a class="btn btn-ghost reader-back" href="#/${entry.kind==="press"?"press":"home"}">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
       <span>返回</span>
     </a>
@@ -1019,20 +1022,23 @@ async function boot() {
 const sections = {
   archive:['记忆档案馆','按年份翻阅日常、作品与已经开启的信。'],
   album:['光影相册','写一笔，添加照片，画面就会在这里汇集。'],
+  press:['AI 来稿','月下编辑室收录 AI 原创故事、诗歌和随笔。'],
   works:['创作馆','把画作、灵感和创作过程收藏在一起。'],
   letters:['时间胶囊','给未来的自己写封信。开启日期只控制页面展示，备份和云端仍含原文。']
 };
 const sealed=e=>e?.kind==='letters' && e.unlock>localDateStr();
 function available(name){
-  return state.entries.filter(e=> name==='letters'?e.kind===name:!sealed(e) &&
-    (name==='album'?e.images?.length:name==='works'?e.kind===name:true));
+  return state.entries.filter(e=> name==='press'?e.kind==='press':e.kind!=='press' && (name==='letters'?e.kind===name:!sealed(e) &&
+    (name==='album'?e.images?.length:name==='works'?e.kind===name:true)));
 }
 function collection(name,param){
+  const curator={album:'Gemini 娘　·　海风照相馆',works:'DeepSeek 娘　·　鲸海画室',letters:'Claude 娘　·　星夜邮局',press:'Kimi 娘　·　月下编辑室'};
+  $('#keeper').textContent=curator[name]||'';
   $('#section-title').textContent=sections[name][0];
   $('#intro').textContent=sections[name][1];
   for(const el of [$('#add-entry'),$('#empty-state .btn')]){
-    el.href='#/write'+(name==='works'||name==='letters'?'?'+name:'');
-    el.textContent=({letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
+    el.href='#/write'+(name==='works'||name==='letters'||name==='press'?'?'+name:'');
+    el.textContent=({press:'收录来稿',letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
   }
   $('#search-input').value='';
   renderHome();
@@ -1065,7 +1071,7 @@ function illuminate(){
   $('.scene').classList.toggle('night',dark);
   $('#lamp').textContent=dark?'☀ 暖阳':'☾ 夜色';
 }
-const fields=['write-title','write-text','write-tags','write-mood','write-date','kind','unlock'];
+const fields=['write-title','write-text','write-tags','write-mood','write-date','kind','unlock','byline'];
 function draftKey(){return 'sg-draft-'+(editingId||location.hash.split('?')[1]||'diary');}
 function remember(){
   if(currentRoute.name!=='write') return;
@@ -1076,13 +1082,15 @@ function remember(){
   } catch {toast('草稿未保存，请检查浏览器空间');}
 }
 function restoreDraft(entry){
-  $('#kind').value=entry?.kind||(['works','letters'].includes(location.hash.split('?')[1])?location.hash.split('?')[1]:'diary');
+  $('#kind').value=entry?.kind||(['works','letters','press'].includes(location.hash.split('?')[1])?location.hash.split('?')[1]:'diary');
+  $('#byline').value=entry?.author||'';
   $('#unlock').value=entry?.unlock||'';
   const draft=JSON.parse(localStorage.getItem(draftKey())||'null');
   if(draft){
-    fields.forEach((id,i)=>$('#'+id).value=draft.values[i]);
+    fields.forEach((id,i)=>$('#'+id).value=draft.values[i]??'');
     draftImages=draft.images;
   }
+  $('#byline').hidden=$('#kind').value!=='press';
   $('#seal').hidden=$('#kind').value!=='letters';
   $('#discard').hidden=!draft;
   $('#draft-note').textContent=draft?'已恢复本机草稿':'';
@@ -1100,7 +1108,8 @@ function setupStudio(){
   };
   $('#cloud').onclick=()=>toast('小团子醒了，替你看着书房呢。');
   $('.editor-body').oninput=e=>{
-    $('#seal').hidden=$('#kind').value!=='letters';
+    $('#byline').hidden=$('#kind').value!=='press';
+  $('#seal').hidden=$('#kind').value!=='letters';
     if(fields.includes(e.target.id)) remember();
   };
   $('#discard').onclick=async()=>{
