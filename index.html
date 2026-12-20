@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5e7da">
 <title>拾光集 · 私人回忆存档</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236c9fbe'/%3E%3Ctext x='16' y='23' font-size='18' text-anchor='middle' fill='%23f5e7da' font-family='serif' font-weight='bold'%3E拾%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=5"><link rel="stylesheet" href="room.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6"><link rel="stylesheet" href="room.css?v=6">
 </head>
 <body>
 
@@ -35,7 +35,7 @@
       <span class="brand-cn">拾光集</span>
       <span class="brand-en">SHIGUANG ARCHIVE</span>
     </a>
-    <nav aria-label="主导航"><a href="#/home">书房</a><a href="#/archive">档案馆</a><a href="#/album">相册</a><a href="#/works">创作馆</a><a href="#/letters">时间胶囊</a><a href="#/press">月下文集</a></nav><div class="topbar-actions"><a id="find" href="#/archive/search" aria-label="搜索回忆"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></a>
+    <nav aria-label="主导航"><a href="#/home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11L12 3L21 11V21H14V14H10V21H3Z"/></svg>书房</a><a href="#/archive"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4H9V20H3ZM10 4H15V20H10ZM16 5L20 4L23 19L19 20Z"/></svg>档案馆</a><a href="#/cinema"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5H22V19H2ZM10 9L15 12L10 15ZM5 6V18M19 6V18"/></svg>放映室</a><a href="#/album"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4H21V20H3ZM3 17L9 11L14 16L17 13L21 17M16 8h1"/></svg>相册</a><a href="#/works"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21L5 15L17 3L21 7L9 19ZM14 6L18 10M5 15L9 19"/></svg>创作馆</a><a href="#/letters"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21V19H3ZM3 6L12 13L21 6"/></svg>时间胶囊</a><a href="#/press"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 16A9 9 0 1 1 9 4A9 9 0 0 0 19 16ZM18 3V9M15 6H21"/></svg>月下文集</a></nav><div class="topbar-actions"><a id="find" href="#/archive/search" aria-label="搜索回忆"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></a>
       <span id="sync-badge" class="sync-badge" role="button" tabindex="0" title="同步状态">
         <span class="sync-dot" id="sync-dot"></span>
         <span id="sync-text">本地模式</span>
@@ -121,13 +121,13 @@
         </div>
         <textarea id="write-text" class="write-text" placeholder="那天发生了什么？慢慢写，不着急。" aria-label="正文"></textarea>
         <div class="editor-images">
-          <p class="images-label">配图</p>
-          <div id="image-list" class="image-list"></div>
+          <p class="images-label">照片与视频</p>
+          <label class="image-add film-add"><input type="file" id="film-input" accept="video/mp4,video/webm,.mp4,.webm" class="hidden"><span>▷　添加视频</span><em>每条回忆一部短片 · MP4 / WebM · 最多 25 MiB</em></label><p id="film-tip"></p><div id="image-list" class="image-list"></div>
           <label class="image-add">
             <input id="image-input" type="file" accept="image/*" multiple class="hidden">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" y="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
             <span>添加照片</span>
-            <em>照片将压缩保存，请另存原图。暂不支持视频。</em>
+            <em>照片将压缩保存，请另存原图。</em>
           </label>
         </div>
         <button id="write-delete" class="btn btn-danger hidden">删除这段回忆</button>
@@ -190,7 +190,7 @@
 
         <section class="settings-section">
           <h2>备份</h2>
-          <p class="section-desc">导出包含全部文字和照片的完整备份文件，建议定期导出一份存到网盘。</p>
+          <p class="section-desc">导出包含全部文字、照片和视频的完整备份文件，建议定期导出一份存到网盘。</p>
           <div class="settings-actions">
             <button id="btn-export" class="btn btn-ghost">导出全部备份</button>
             <label class="btn btn-ghost import-label">
@@ -274,6 +274,6 @@
 </dialog>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

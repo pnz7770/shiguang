@@ -265,13 +265,14 @@ async function pushEntries() {
     for (const img of entry.images || []) {
       if (img.status !== 'local') continue;
       const blob = await idb.get(localKey(img.id));
-      if (!blob) throw Error('缺少照片，已暂停同步');
-      const path = `media/${entry.id}/${img.id}.jpg`;
+      if (!blob) throw Error('缺少媒体文件，已暂停同步');
+      const ext=img.mime==="video/mp4"?"mp4":img.mime==="video/webm"?"webm":"jpg";
+      const path = `media/${entry.id}/${img.id}.${ext}`;
       const res = await ghApi(`/repos/${cfg.repo}/contents/${path}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: `${APP_NAME}: 添加照片 ${img.name || ''}`,
+          message: `${APP_NAME}: 添加媒体 ${img.name || ''}`,
           content: await blobToBase64(blob),
           branch: cfg.branch,
         }),
@@ -410,6 +411,7 @@ async function resolveImageURL(img) {
     );
     if (!res.ok) return '';
     blob = await res.blob();
+    if(isFilm(img)) blob=blob.slice(0,blob.size,img.mime);
     await idb.set(key, blob);
   }
   return trackURL(URL.createObjectURL(blob));
@@ -417,7 +419,53 @@ async function resolveImageURL(img) {
 
 /* ---------------- 路由 ---------------- */
 
-const views = ['home', 'archive', 'album', 'works', 'letters', 'press', 'write', 'entry', 'settings'];
+const isFilm=item=>['video/mp4','video/webm'].includes(item?.mime);
+const sizeMiB=n=>n<1048576?Math.ceil(n/1024)+' KiB':(n/1048576).toFixed(1)+' MiB';
+async function addFilm(file){
+  const draft=draftImages;
+  if(draft.some(isFilm)) return toast('请先移除已有短片');
+  if(!file.size||file.size>25*1048576) return toast('请选择不超过 25 MiB 的非空视频');
+  const mime=/\.mp4$/i.test(file.name)?'video/mp4':/\.webm$/i.test(file.name)?'video/webm':'';
+  if(!mime) return toast('只支持 MP4 或 WebM');
+  const probe=document.createElement('video'),url=URL.createObjectURL(file);
+  $('#film-input').disabled=true;
+  $('#write-save').disabled=true;
+  try{
+    await new Promise((ok,fail)=>{
+
+      probe.onerror=()=>{clearTimeout(timer);fail()};
+      probe.muted=true;probe.preload='auto';probe.src=url;
+      const timer=setTimeout(fail,15000);
+      probe.onloadeddata=()=>{clearTimeout(timer);probe.videoWidth?ok():fail()};
+    });
+    const item={id:uid(),mime,name:file.name,size:file.size,status:'local'};
+    await idb.set(localKey(item.id),file.slice(0,file.size,mime));
+    if(draft!==draftImages||currentRoute.name!=='write')return;
+    draft.push(item);
+    if(!$('#write-title').value) $('#write-title').value=file.name.replace(/\.[^.]+$/,'').slice(0,80);
+    remember();renderImageList();
+  }catch(e){toast('视频无法读取，请检查存储空间或改用 H.264 MP4');}
+  finally{URL.revokeObjectURL(url);$('#film-input').disabled=false;if(draft===draftImages) $('#write-save').disabled=false;}
+}
+function filmPlayer(item,box){
+  const load=document.createElement('button');
+  load.className='btn btn-primary';
+  load.textContent='▷　加载视频 · '+sizeMiB(item.size);
+  box.append(load);
+  load.onclick=async()=>{
+    load.disabled=true;load.textContent='正在加载短片…';
+    try{
+      const src=await resolveImageURL(item);
+      if(!src) throw Error();
+      const player=document.createElement('video');
+      player.controls=true;player.playsInline=true;player.src=src;
+      player.onerror=()=>{load.textContent='无法播放，点击重试';load.disabled=false;player.replaceWith(load)};
+      load.replaceWith(player);
+      player.play().catch(()=>{});
+    }catch{load.disabled=false;load.textContent='加载失败，检查连接后重试'}
+  };
+}
+const views = ['home', 'archive', 'cinema', 'album', 'works', 'letters', 'press', 'write', 'entry', 'settings'];
 let currentRoute = { name: 'home', param: null };
 
 function parseRoute() {
@@ -452,6 +500,7 @@ function showView(name) {
 }
 
 function renderCurrentRoute() {
+  document.querySelectorAll('#reader video').forEach(v=>{v.pause();v.onerror=null;v.remove()});
   revokeURLs();
   const { name, param } = currentRoute;
   showView(name);
@@ -523,7 +572,7 @@ function renderHome() {
         (e.tags || []).length ? `<span><b>标签</b> ${esc(e.tags.join(', '))}</span>` : '',
         e.mood ? `<span><b>天气</b> ${esc(e.mood)}</span>` : '',
       ].filter(Boolean).join('');
-      const unsynced = hasConfig() && e.images?.some(i => i.status === 'local') ? '<span class="entry-flag">↻ 照片待同步</span>' : '';
+      const unsynced = hasConfig() && e.images?.some(i => i.status === 'local') ? '<span class="entry-flag">↻ 媒体待同步</span>' : '';
       a.innerHTML = `
         <div class="entry-meta">${metaBits}${unsynced}</div>
         <h3 class="entry-title">${esc(e.title || '未命名')}</h3>
@@ -533,7 +582,9 @@ function renderHome() {
 
       // 异步填缩略图
       const thumbs = a.querySelector('.entry-thumbs');
-      (e.images || []).slice(0, currentRoute.name==='album' ? Infinity : 3).forEach(async img => {
+      const film=e.images?.find(isFilm);
+      if(film) a.querySelector('.entry-title').prepend('▷　'+sizeMiB(film.size)+'　');
+      (e.images || []).filter(i=>!isFilm(i)).slice(0, currentRoute.name==='album' ? Infinity : 3).forEach(async img => {
         try {
           const url = await resolveImageURL(img);
           if (!url) return;
@@ -579,6 +630,7 @@ async function renderWrite(id) {
 }
 
 function renderImageList() {
+  $('#film-tip').textContent=hasConfig()?'保存后同步到私有仓库，请保留原片。':'本地模式 · 仅此浏览器可用，换设备前请设置私有仓库或导出备份。';
   const list = $('#image-list');
   list.innerHTML = '';
   for (const img of draftImages) {
@@ -594,6 +646,12 @@ function renderImageList() {
       renderImageList();
     });
     list.appendChild(cell);
+    if(isFilm(img)){
+      cell.classList.add('movie-cell');
+      cell.querySelector('img').replaceWith(document.createTextNode('▷ '+img.name+' · '+sizeMiB(img.size)));
+      cell.querySelector('button').setAttribute('aria-label','移除视频');
+      continue;
+    }
     resolveImageURL(img).then(url => { if(url) cell.querySelector('img').src=url; }).catch(()=>toast('照片暂时无法读取'));
   }
 }
@@ -621,6 +679,8 @@ async function onSaveClick() {
   const btn = $('#write-save');
   const title = $('#write-title').value.trim();
   const text = $('#write-text').value.trim();
+  if($('#film-input').disabled) return toast('请等待视频处理完成');
+  if(location.hash.endsWith('?cinema')&&!draftImages.some(isFilm))return toast('请先添加视频');
   const kind = $('#kind').value;
   const author=kind==='press'?$('#byline').value.trim():'';
   if(kind==='press' && !author) return toast('请填写 AI 作者署名');
@@ -671,7 +731,7 @@ async function onSaveClick() {
 }
 
 async function onDeleteClick() {
-  const ok = await showConfirm('删除这段回忆？', '照片文件会保留在仓库里不占正文位置，但这条文字记录删除后只能从「历史版本」找回。');
+  const ok = await showConfirm('删除这段回忆？', '照片和视频文件会保留在仓库里不占正文位置，但这条文字记录删除后只能从「历史版本」找回。');
   if (!ok) return;
   state.entries = state.entries.filter(e => e.id !== editingId);
   localStorage.removeItem(draftKey());
@@ -716,7 +776,9 @@ async function renderEntry(id) {
     </div>`;
 
   const box = reader.querySelector('.reader-images');
+  for(const item of (entry.images||[]).filter(isFilm)) filmPlayer(item,box);
   for (const img of entry.images || []) {
+    if(isFilm(img))continue;
     try {
       const url = await resolveImageURL(img);
       if (!url) continue;
@@ -858,7 +920,7 @@ async function exportAll() {
   for (const e of state.entries) {
     for (const img of e.images || []) {
       const url=await resolveImageURL(img);
-      if(!url) throw Error('照片不完整，请检查连接再导出');
+      if(!url) throw Error('媒体文件不完整，请检查连接再导出');
       const blob=await fetch(url).then(r=>r.blob());
       if (blob) media.push({ entryId: e.id, imgId: img.id, name: img.name, data: await blobToBase64(blob) });
     }
@@ -891,7 +953,7 @@ async function importAll(file) {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const image=map.get(m.entryId)?.images?.find(i=>i.id===m.imgId);
       if(!image) throw Error('照片索引不完整');
-      const blob=new Blob([bytes],{type:'image/jpeg'});
+      const blob=new Blob([bytes],{type:isFilm(image)?image.mime:'image/jpeg'});
       if(image.path && hasConfig() && state.entries.some(e=>e.images?.some(img=>img.path===image.path))) {
         await idb.set(cacheKey(image.path),blob);
       } else {
@@ -1039,6 +1101,7 @@ async function boot() {
 
 const sections = {
   archive:['记忆档案馆','按年份翻阅日常、作品与已经开启的信。'],
+  cinema:['私人放映室','收藏日常短片，点开一条记录再加载播放。'],
   album:['光影相册','写一笔，添加照片，画面就会在这里汇集。'],
   press:['月下文集','月下编辑室收录 AI 原创故事、诗歌和随笔。'],
   works:['创作馆','把画作、灵感和创作过程收藏在一起。'],
@@ -1047,19 +1110,23 @@ const sections = {
 const sealed=e=>e?.kind==='letters' && e.unlock>localDateStr();
 function available(name){
   return state.entries.filter(e=> name==='press'?e.kind==='press':e.kind!=='press' && (name==='letters'?e.kind===name:!sealed(e) &&
-    (name==='album'?e.images?.length:name==='works'?e.kind===name:true)));
+    (name==='cinema'?e.images?.some(isFilm):name==='album'?e.images?.some(i=>!isFilm(i)):name==='works'?e.kind===name:true)));
 }
 function collection(name,param){
-  const curator={album:'Gemini 娘　·　海风照相馆',works:'DeepSeek 娘　·　鲸海画室',letters:'Claude 娘　·　星夜邮局',press:'Kimi 娘　·　月下编辑室'};
+  const curator={cinema:'Grok 娘　·　星幕剧场',album:'Gemini 娘　·　海风照相馆',works:'DeepSeek 娘　·　鲸海画室',letters:'Claude 娘　·　星夜邮局',press:'Kimi 娘　·　月下编辑室'};
   $('#keeper').textContent=curator[name]||'';
   $('#section-title').textContent=sections[name][0];
   $('#intro').textContent=sections[name][1];
   for(const el of [$('#add-entry'),$('#empty-state .btn')]){
-    el.href='#/write'+(name==='works'||name==='letters'||name==='press'?'?'+name:'');
-    el.textContent=({press:'收录来稿',letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
+    el.href=name==='cinema'?'#/write?cinema':'#/write'+(name==='works'||name==='letters'||name==='press'?'?'+name:'');
+    el.textContent=({cinema:'上传视频',press:'收录来稿',letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
   }
   $('#search-input').value=param==='search'?'':queries.get(name)||'';
   renderHome();
+  if(name==='cinema'){
+    const films=available('cinema').flatMap(e=>e.images.filter(isFilm));
+    $('#intro').textContent='已收录 '+films.length+' 部 · '+sizeMiB(films.reduce((n,f)=>n+f.size,0))+'　点开记录后加载播放。';
+  }
   if(param==='search') $('#search-input').focus();
 }
 function studio(){
@@ -1077,7 +1144,7 @@ function studio(){
     link.href='#/entry/'+encodeURIComponent(e.id);
     link.innerHTML='<small>'+ (anniversary===e?'那年今日 · ':'') +esc(e.date||'')+'</small><h3>'+esc(e.title||'未命名')+'</h3><p>'+esc((e.text||'').slice(0,65))+'</p>';
     latest.append(link);
-    if(e.images?.length) resolveImageURL(e.images[0]).then(url=>{
+    const cover=e.images?.find(i=>!isFilm(i));if(cover) resolveImageURL(cover).then(url=>{
       if(url){const img=new Image(); img.src=url; img.alt=''; link.prepend(img);}
     }).catch(()=>{});
   }
@@ -1140,6 +1207,7 @@ function openPhoto(image){
   dialog.showModal();
 }
 function setupStudio(){
+  $('#film-input').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addFilm(f)};
   $('#dismiss').onclick=()=>$('#zoom').close();
   $('#zoom').onclick=e=>{if(e.target===$('#zoom')) $('#zoom').close()};
   $('#sync-badge').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();e.currentTarget.click()}};
@@ -1147,7 +1215,7 @@ function setupStudio(){
   const art=$('#art-view');
   $('#see-art').onclick=()=>{
     const name=currentRoute.name;
-    if(!['album','works','letters','press'].includes(name)) return;
+    if(!['cinema','album','works','letters','press'].includes(name)) return;
     $('#art-view img').src=name+'.webp?v=5';
     art.showModal();
   };
