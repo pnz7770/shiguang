@@ -195,6 +195,7 @@ function updateBadge() {
   const dot = $('#sync-dot');
   const text = $('#sync-text');
   dot.className = 'sync-dot';
+  $('#sync-badge').title=hasConfig()?'点击同步到私有仓库':'仅保存在当前浏览器，点击设置云端存档';
   if (!hasConfig()) {
     text.textContent = '本地模式';
   } else if (state.syncError) {
@@ -426,10 +427,21 @@ function parseRoute() {
   return { name: views.includes(name) ? name : 'home', param: parts[1] ? decodeURIComponent(parts[1]) : null };
 }
 
+let originView='home', returnY=0;
+const queries=new Map();
+history.scrollRestoration='manual';
 function navigate() {
+  const prev=currentRoute.name;
+  if(sections[prev]) queries.set(prev,$('#search-input').value);
+  const next=parseRoute().name;
+  if(['entry','write'].includes(next) && !['entry','write'].includes(prev)){
+    originView=sections[prev]?prev:'home';
+    returnY=scrollY;
+  }
   currentRoute = parseRoute();
   renderCurrentRoute();
-  window.scrollTo(0, 0);
+  const restoring=['entry','write'].includes(prev)&&next===originView;
+  window.scrollTo(0,restoring?returnY:0);
 }
 
 function showView(name) {
@@ -454,6 +466,7 @@ function renderCurrentRoute() {
 /* ---------------- 首页 / 时间线 ---------------- */
 
 function renderHome() {
+  queries.set(currentRoute.name,$('#search-input').value);
   const q = ($('#search-input').value || '').trim().toLowerCase();
   const list = $('#timeline');
   list.innerHTML = '';
@@ -461,6 +474,7 @@ function renderHome() {
   $('#issue').hidden=currentRoute.name!=='press'||(!!q&&!$('#issue').textContent.toLowerCase().includes(q));
   const matched = available(currentRoute.name).filter(e => !q || !sealed(e))
     .filter(e => !q || (e.author||'').toLowerCase().includes(q) ||
+      (e.date||'').includes(q) || (e.mood||'').toLowerCase().includes(q) ||
       (e.title || '').toLowerCase().includes(q) ||
       (e.text || '').toLowerCase().includes(q) ||
       (e.tags || []).some(t => t.toLowerCase().includes(q)))
@@ -686,7 +700,7 @@ async function renderEntry(id) {
   const paras = (entry.text || '').split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join('');
 
   reader.innerHTML = `
-    <a class="btn btn-ghost reader-back" href="#/${entry.kind==="press"?"press":"home"}">
+    <a class="btn btn-ghost reader-back" href="#/${originView}">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
       <span>返回</span>
     </a>
@@ -709,6 +723,10 @@ async function renderEntry(id) {
       const im = document.createElement('img');
       im.src = url;
       im.alt = esc(img.name || '配图');
+      im.tabIndex=0;
+      im.setAttribute('role','button');
+      im.onclick=()=>openPhoto(im);
+      im.onkeydown=ev=>{if(['Enter',' '].includes(ev.key)){ev.preventDefault();openPhoto(im)}};
       box.appendChild(im);
     } catch { /* 跳过加载失败的图 */ }
   }
@@ -1040,7 +1058,7 @@ function collection(name,param){
     el.href='#/write'+(name==='works'||name==='letters'||name==='press'?'?'+name:'');
     el.textContent=({press:'收录来稿',letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
   }
-  $('#search-input').value='';
+  $('#search-input').value=param==='search'?'':queries.get(name)||'';
   renderHome();
   if(param==='search') $('#search-input').focus();
 }
@@ -1095,7 +1113,46 @@ function restoreDraft(entry){
   $('#discard').hidden=!draft;
   $('#draft-note').textContent=draft?'已恢复本机草稿':'';
 }
+function openPhoto(image){
+  const dialog=$('#zoom');
+  const images=Array.from(image.parentElement.querySelectorAll('img'));
+  let i=images.indexOf(image);
+  function show(step){
+    i=(i+step+images.length)%images.length;
+    $('#zoom img').src=images[i].src;
+    $('#zoom img').alt=images[i].alt;
+    $('#zoom span').textContent=(i+1)+' / '+images.length;
+  }
+  $('#prev-photo').hidden=$('#next-photo').hidden=images.length===1;
+  $('#prev-photo').onclick=()=>show(-1);
+  $('#next-photo').onclick=()=>show(1);
+  dialog.onkeydown=e=>{
+    if(e.key==='ArrowLeft') show(-1);
+    if(e.key==='ArrowRight') show(1);
+  };
+  let x,y;
+  dialog.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY};
+  dialog.ontouchend=e=>{
+    const dx=e.changedTouches[0].clientX-x;
+    if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-y)) show(dx<0?1:-1);
+  };
+  show(0);
+  dialog.showModal();
+}
 function setupStudio(){
+  $('#dismiss').onclick=()=>$('#zoom').close();
+  $('#zoom').onclick=e=>{if(e.target===$('#zoom')) $('#zoom').close()};
+  $('#sync-badge').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();e.currentTarget.click()}};
+  window.addEventListener('hashchange',()=>$('#zoom').close());
+  const art=$('#art-view');
+  $('#see-art').onclick=()=>{
+    const name=currentRoute.name;
+    if(!['album','works','letters','press'].includes(name)) return;
+    $('#art-view img').src=name+'.webp?v=5';
+    art.showModal();
+  };
+  art.onclick=()=>art.close();
+  window.addEventListener('hashchange',()=>art.close());
   $('.journal').onclick=e=>{e.preventDefault();$('#recent').scrollIntoView();};
   $('#lamp').onclick=()=>{
     localStorage.setItem('sg-light',$('.scene').classList.contains('night')?'day':'night');
