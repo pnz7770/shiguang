@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5e7da">
 <title>拾光集 · 私人回忆存档</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236c9fbe'/%3E%3Ctext x='16' y='23' font-size='18' text-anchor='middle' fill='%23f5e7da' font-family='serif' font-weight='bold'%3E拾%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=6"><link rel="stylesheet" href="room.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7"><link rel="stylesheet" href="room.css?v=7">
 </head>
 <body>
 
@@ -35,7 +35,7 @@
       <span class="brand-cn">拾光集</span>
       <span class="brand-en">SHIGUANG ARCHIVE</span>
     </a>
-    <nav aria-label="主导航"><a href="#/home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11L12 3L21 11V21H14V14H10V21H3Z"/></svg>书房</a><a href="#/archive"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4H9V20H3ZM10 4H15V20H10ZM16 5L20 4L23 19L19 20Z"/></svg>档案馆</a><a href="#/cinema"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5H22V19H2ZM10 9L15 12L10 15ZM5 6V18M19 6V18"/></svg>放映室</a><a href="#/album"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4H21V20H3ZM3 17L9 11L14 16L17 13L21 17M16 8h1"/></svg>相册</a><a href="#/works"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21L5 15L17 3L21 7L9 19ZM14 6L18 10M5 15L9 19"/></svg>创作馆</a><a href="#/letters"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21V19H3ZM3 6L12 13L21 6"/></svg>时间胶囊</a><a href="#/press"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 16A9 9 0 1 1 9 4A9 9 0 0 0 19 16ZM18 3V9M15 6H21"/></svg>月下文集</a></nav><div class="topbar-actions"><a id="find" href="#/archive/search" aria-label="搜索回忆"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></a>
+    <nav aria-label="主导航"><a href="#/home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11L12 3L21 11V21H14V14H10V21H3Z"/></svg>书房</a><a href="#/archive"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4H9V20H3ZM10 4H15V20H10ZM16 5L20 4L23 19L19 20Z"/></svg>档案馆</a><a href="#/cinema"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5H22V19H2ZM10 9L15 12L10 15ZM5 6V18M19 6V18"/></svg>放映室</a><a href="#/album"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4H21V20H3ZM3 17L9 11L14 16L17 13L21 17M16 8h1"/></svg>相册</a><a href="#/works"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21L5 15L17 3L21 7L9 19ZM14 6L18 10M5 15L9 19"/></svg>创作馆</a><a href="#/letters"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21V19H3ZM3 6L12 13L21 6"/></svg>时间胶囊</a><a href="#/press"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 16A9 9 0 1 1 9 4A9 9 0 0 0 19 16ZM18 3V9M15 6H21"/></svg>月下文集</a><a href="#/cabinet"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3H20V21H4ZM4 12H20M10 7H14M10 16H14"/></svg>收藏柜</a></nav><div class="topbar-actions"><a id="find" href="#/archive/search" aria-label="搜索回忆"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></a>
       <span id="sync-badge" class="sync-badge" role="button" tabindex="0" title="同步状态">
         <span class="sync-dot" id="sync-dot"></span>
         <span id="sync-text">本地模式</span>
@@ -70,7 +70,7 @@
 <button id="see-art" type="button">⛶　看原画</button><dialog id="art-view" aria-label="馆员原画"><button aria-label="关闭原画">×</button><img alt="馆员场景原画"></dialog><div class="collection"><div id="keeper"></div><div class="row"><h1 id="section-title"></h1><a class="btn btn-primary" id="add-entry" href="#/write">写一笔</a></div><p id="intro"></p>
       <div class="home-head">
 
-        <p class="home-sub" id="home-count"></p>
+        <div id="drawers" hidden></div><p class="home-sub" id="home-count"></p>
         <div class="search-row">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input id="search-input" type="search" placeholder="搜索标题、正文、日期、心情或标签…" aria-label="搜索回忆">
@@ -101,10 +101,16 @@
         </button>
       </div>
       <div class="editor-body">
-<div class="options"><select id="kind" aria-label="归档位置"><option value="diary">日常回忆</option><option value="works">创作馆</option><option value="letters">时间胶囊</option><option value="press">月下文集</option></select><input id="byline" hidden placeholder="AI 作者署名" aria-label="AI 作者署名" maxlength="40">
+<div class="options"><select id="kind" aria-label="归档位置"><option value="diary">日常回忆</option><option value="works">创作馆</option><option value="letters">时间胶囊</option><option value="press">月下文集</option><option value="cabinet">收藏柜</option></select><input id="byline" hidden placeholder="AI 作者署名" aria-label="AI 作者署名" maxlength="40">
 <label id="seal" hidden>开启日期<input type="date" id="unlock"><small>按本机日期展示，未加密</small></label>
 <span id="draft-note"></span><button type="button" id="discard" hidden>舍弃草稿</button></div>
-        <input id="write-title" class="write-title" type="text" placeholder="给这段回忆起个标题" maxlength="80" aria-label="标题">
+        <div id="catalog" hidden>
+<label>分类<select id="drawer"></select></label>
+<label>评分<select id="stars"><option value="">暂不评分</option><option>★★★★★</option><option>★★★★</option><option>★★★</option><option>★★</option><option>★</option></select></label>
+<label>歌手 / 作者<input type="text" id="maker" maxlength="120" placeholder="可选"></label>
+<label>进度 / 状态<input type="text" id="progress" maxlength="80" placeholder="如 第 32 页、已通关"></label>
+<label>收藏链接<input type="url" id="source-url" placeholder="https://" maxlength="2048"></label></div>
+<input id="write-title" class="write-title" type="text" placeholder="给这段回忆起个标题" maxlength="80" aria-label="标题">
         <div class="editor-meta">
           <label class="meta-field">
             <span class="meta-label">日期</span>
@@ -274,6 +280,6 @@
 </dialog>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

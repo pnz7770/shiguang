@@ -465,7 +465,7 @@ function filmPlayer(item,box){
     }catch{load.disabled=false;load.textContent='加载失败，检查连接后重试'}
   };
 }
-const views = ['home', 'archive', 'cinema', 'album', 'works', 'letters', 'press', 'write', 'entry', 'settings'];
+const views = ['home', 'archive', 'cinema', 'album', 'works', 'letters', 'press','cabinet', 'write', 'entry', 'settings'];
 let currentRoute = { name: 'home', param: null };
 
 function parseRoute() {
@@ -521,8 +521,11 @@ function renderHome() {
   list.innerHTML = '';
 
   $('#issue').hidden=currentRoute.name!=='press'||(!!q&&!$('#issue').textContent.toLowerCase().includes(q));
-  const matched = available(currentRoute.name).filter(e => !q || !sealed(e))
-    .filter(e => !q || (e.author||'').toLowerCase().includes(q) ||
+  const cabinet=currentRoute.name==='cabinet';
+  $('#drawers').hidden=!cabinet;
+  if(cabinet) for(const btn of document.querySelectorAll('#drawers button'))btn.setAttribute('aria-pressed',btn.textContent===selectedDrawer);
+  const matched = available(currentRoute.name).filter(e=>!cabinet||selectedDrawer==='全部'||e.catalog?.drawer===selectedDrawer).filter(e => !q || !sealed(e))
+    .filter(e => !q || Object.values(e.catalog||{}).join(' ').toLowerCase().includes(q) || (e.author||'').toLowerCase().includes(q) ||
       (e.date||'').includes(q) || (e.mood||'').toLowerCase().includes(q) ||
       (e.title || '').toLowerCase().includes(q) ||
       (e.text || '').toLowerCase().includes(q) ||
@@ -534,6 +537,7 @@ function renderHome() {
     ? ''
     : `共收好 ${total} 段回忆${state.dirty ? ' · 有未同步的改动' : ''}`;
 
+  if(cabinet) $('#home-count').textContent='当前 '+matched.length+' 件 · 共 '+total+' 件收藏';
   const showEmpty = !matched.length && $('#issue').hidden;
   $('#empty-state').classList.toggle('hidden', !showEmpty);
   if (showEmpty) {
@@ -574,7 +578,7 @@ function renderHome() {
       ].filter(Boolean).join('');
       const unsynced = hasConfig() && e.images?.some(i => i.status === 'local') ? '<span class="entry-flag">↻ 媒体待同步</span>' : '';
       a.innerHTML = `
-        <div class="entry-meta">${metaBits}${unsynced}</div>
+        ${catalogInfo(e)}<div class="entry-meta">${metaBits}${unsynced}</div>
         <h3 class="entry-title">${esc(e.title || '未命名')}</h3>
         <p class="entry-snippet">${esc((e.text || '').replace(/\n+/g, ' '))}</p>
         <div class="entry-thumbs" hidden></div>`;
@@ -682,6 +686,13 @@ async function onSaveClick() {
   if($('#film-input').disabled) return toast('请等待视频处理完成');
   if(location.hash.endsWith('?cinema')&&!draftImages.some(isFilm))return toast('请先添加视频');
   const kind = $('#kind').value;
+  let catalog;
+  if(kind==='cabinet'){
+    const url=$('#source-url').value.trim();
+    if(!title)return toast('请填写收藏名称');
+    if(url&&!safeLink(url))return toast('链接请以 https:// 或 http:// 开头');
+    catalog={drawer:$('#drawer').value,maker:$('#maker').value.trim(),stars:$('#stars').value,progress:$('#progress').value.trim(),url};
+  }
   const author=kind==='press'?$('#byline').value.trim():'';
   if(kind==='press' && !author) return toast('请填写 AI 作者署名');
   const unlock = kind==='letters' ? $('#unlock').value : '';
@@ -697,7 +708,7 @@ async function onSaveClick() {
   if (editingId) {
     entry = state.entries.find(e => e.id === editingId);
     Object.assign(entry, {
-      title, text, tags, kind, unlock, author,
+      title, text, tags, kind, unlock, author, catalog,
       date: $('#write-date').value || localDateStr(),
       mood: $('#write-mood').value.trim(),
       images: draftImages.map(i => ({ ...i })),
@@ -706,7 +717,7 @@ async function onSaveClick() {
   } else {
     entry = {
       id: uid(),
-      title, text, tags, kind, unlock, author,
+      title, text, tags, kind, unlock, author, catalog,
       date: $('#write-date').value || localDateStr(),
       mood: $('#write-mood').value.trim(),
       images: draftImages.map(i => ({ ...i })),
@@ -764,7 +775,7 @@ async function renderEntry(id) {
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
       <span>返回</span>
     </a>
-    <div class="reader-meta">${metaBits}</div>
+    ${catalogInfo(entry,true)}<div class="reader-meta">${metaBits}</div>
     <h1 class="reader-title">${esc(entry.title || '未命名')}</h1>
     <div class="reader-text">${paras || '<p>（没有正文）</p>'}</div>
     <div class="reader-images"></div>
@@ -1103,23 +1114,25 @@ const sections = {
   archive:['记忆档案馆','按年份翻阅日常、作品与已经开启的信。'],
   cinema:['私人放映室','收藏日常短片，点开一条记录再加载播放。'],
   album:['光影相册','写一笔，添加照片，画面就会在这里汇集。'],
+  cabinet:['收藏柜','把喜欢的歌、读过的书和想做的事，分格收好。'],
   press:['月下文集','月下编辑室收录 AI 原创故事、诗歌和随笔。'],
   works:['创作馆','把画作、灵感和创作过程收藏在一起。'],
   letters:['时间胶囊','给未来的自己写封信。开启日期只控制页面展示，备份和云端仍含原文。']
 };
 const sealed=e=>e?.kind==='letters' && e.unlock>localDateStr();
 function available(name){
-  return state.entries.filter(e=> name==='press'?e.kind==='press':e.kind!=='press' && (name==='letters'?e.kind===name:!sealed(e) &&
+  if(name==='cabinet') return state.entries.filter(e=>e.kind==='cabinet');
+  return state.entries.filter(e=>e.kind!=='cabinet').filter(e=> name==='press'?e.kind==='press':e.kind!=='press' && (name==='letters'?e.kind===name:!sealed(e) &&
     (name==='cinema'?e.images?.some(isFilm):name==='album'?e.images?.some(i=>!isFilm(i)):name==='works'?e.kind===name:true)));
 }
 function collection(name,param){
-  const curator={cinema:'Grok 娘　·　星幕剧场',album:'Gemini 娘　·　海风照相馆',works:'DeepSeek 娘　·　鲸海画室',letters:'Claude 娘　·　星夜邮局',press:'Kimi 娘　·　月下编辑室'};
+  const curator={archive:'白龙娘　·　幻想图书馆',cabinet:'GLM 娘　·　松影藏室',cinema:'Grok 娘　·　星幕剧场',album:'Gemini 娘　·　海风照相馆',works:'Muse 娘　·　晴光画室',letters:'Claude 娘　·　星夜邮局',press:'Kimi 娘　·　月下编辑室'};
   $('#keeper').textContent=curator[name]||'';
   $('#section-title').textContent=sections[name][0];
   $('#intro').textContent=sections[name][1];
   for(const el of [$('#add-entry'),$('#empty-state .btn')]){
-    el.href=name==='cinema'?'#/write?cinema':'#/write'+(name==='works'||name==='letters'||name==='press'?'?'+name:'');
-    el.textContent=({cinema:'上传视频',press:'收录来稿',letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
+    el.href=name==='cinema'?'#/write?cinema':'#/write'+(name==='cabinet'||name==='works'||name==='letters'||name==='press'?'?'+name:'');
+    el.textContent=({cabinet:'添加收藏',cinema:'上传视频',press:'收录来稿',letters:'写一封信',works:'收录作品',album:'添加照片'})[name]||'写一笔';
   }
   $('#search-input').value=param==='search'?'':queries.get(name)||'';
   renderHome();
@@ -1156,7 +1169,26 @@ function illuminate(){
   $('.scene').classList.toggle('night',dark);
   $('#lamp').textContent=dark?'☀ 暖阳':'☾ 夜色';
 }
-const fields=['write-title','write-text','write-tags','write-mood','write-date','kind','unlock','byline'];
+const categories=['歌单','书单','影视','游戏','心愿','其他'];
+let selectedDrawer='全部';
+function safeLink(raw){
+  try{const u=new URL(raw);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}
+}
+function catalogInfo(e,detail=false){
+  if(e.kind!=='cabinet')return '';
+  const c=e.catalog||{};
+  const url=safeLink(c.url);
+  const label=[c.drawer,c.maker,c.progress,c.stars].filter(Boolean).map(esc).join(' · ');
+  return '<p class="catalog-note">'+label+'</p>'+(detail&&url?'<a target="_blank" rel="noopener noreferrer" class="btn btn-ghost" href="'+esc(url)+'">打开收藏链接 ↗</a>':'');
+}
+function toggleCatalog(){
+  const yes=$('#kind').value==='cabinet';
+  $('#catalog').hidden=!yes;
+  $('#write-title').placeholder=yes?'收藏名称':'给这段回忆起个标题';
+  $('#write-text').placeholder=yes?'摘录、感想、喜欢的理由…':'那天发生了什么？慢慢写，不着急。';
+  $('#write-save span').textContent=yes?'放入收藏柜':'收好这段回忆';
+}
+const fields=['write-title','write-text','write-tags','write-mood','write-date','kind','unlock','byline','drawer','maker','stars','progress','source-url'];
 function draftKey(){return 'sg-draft-'+(editingId||location.hash.split('?')[1]||'diary');}
 function remember(){
   if(currentRoute.name!=='write') return;
@@ -1167,7 +1199,13 @@ function remember(){
   } catch {toast('草稿未保存，请检查浏览器空间');}
 }
 function restoreDraft(entry){
-  $('#kind').value=entry?.kind||(['works','letters','press'].includes(location.hash.split('?')[1])?location.hash.split('?')[1]:'diary');
+  $('#kind').value=entry?.kind||(['works','letters','press','cabinet'].includes(location.hash.split('?')[1])?location.hash.split('?')[1]:'diary');
+  const info=entry?.catalog||{};
+  $('#drawer').value=info.drawer||(selectedDrawer==='全部'?'歌单':selectedDrawer);
+  $('#maker').value=info.maker||'';
+  $('#stars').value=info.stars||'';
+  $('#progress').value=info.progress||'';
+  $('#source-url').value=info.url||'';
   $('#byline').value=entry?.author||'';
   $('#unlock').value=entry?.unlock||'';
   const draft=JSON.parse(localStorage.getItem(draftKey())||'null');
@@ -1177,6 +1215,7 @@ function restoreDraft(entry){
   }
   $('#byline').hidden=$('#kind').value!=='press';
   $('#seal').hidden=$('#kind').value!=='letters';
+  toggleCatalog();
   $('#discard').hidden=!draft;
   $('#draft-note').textContent=draft?'已恢复本机草稿':'';
 }
@@ -1207,6 +1246,13 @@ function openPhoto(image){
   dialog.showModal();
 }
 function setupStudio(){
+  for(const label of ['全部',...categories]){
+    const b=document.createElement('button');b.textContent=label;
+    b.onclick=()=>{selectedDrawer=label;renderHome()};
+    $('#drawers').append(b);
+    if(label!=='全部') $('#drawer').add(new Option(label,label));
+  }
+  $('#kind').addEventListener('change',toggleCatalog);
   $('#film-input').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addFilm(f)};
   $('#dismiss').onclick=()=>$('#zoom').close();
   $('#zoom').onclick=e=>{if(e.target===$('#zoom')) $('#zoom').close()};
@@ -1215,8 +1261,8 @@ function setupStudio(){
   const art=$('#art-view');
   $('#see-art').onclick=()=>{
     const name=currentRoute.name;
-    if(!['cinema','album','works','letters','press'].includes(name)) return;
-    $('#art-view img').src=name+'.webp?v=5';
+    if(!['archive','cabinet','cinema','album','works','letters','press'].includes(name)) return;
+    $('#art-view img').src=({archive:'library',works:'muse'}[name]||name)+'.webp?v=7';
     art.showModal();
   };
   art.onclick=()=>art.close();
