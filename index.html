@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5e7da">
 <title>拾光集 · 私人回忆存档</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236c9fbe'/%3E%3Ctext x='16' y='23' font-size='18' text-anchor='middle' fill='%23f5e7da' font-family='serif' font-weight='bold'%3E拾%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=3"><link rel="stylesheet" href="room.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4"><link rel="stylesheet" href="room.css?v=4">
 </head>
 <body>
 
@@ -35,7 +35,7 @@
       <span class="brand-cn">拾光集</span>
       <span class="brand-en">SHIGUANG ARCHIVE</span>
     </a>
-    <nav aria-label="主导航"><a href="#/home">书房</a><a href="#/archive">档案馆</a><a href="#/album">相册</a><a href="#/works">创作馆</a><a href="#/letters">时间胶囊</a><a href="#/press">AI 来稿</a></nav><div class="topbar-actions"><a id="find" href="#/archive/search" aria-label="搜索回忆"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></a>
+    <nav aria-label="主导航"><a href="#/home">书房</a><a href="#/archive">档案馆</a><a href="#/album">相册</a><a href="#/works">创作馆</a><a href="#/letters">时间胶囊</a><a href="#/press">月下文集</a></nav><div class="topbar-actions"><a id="find" href="#/archive/search" aria-label="搜索回忆"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></a>
       <span id="sync-badge" class="sync-badge" title="同步状态">
         <span class="sync-dot" id="sync-dot"></span>
         <span id="sync-text">本地模式</span>
@@ -101,7 +101,7 @@
         </button>
       </div>
       <div class="editor-body">
-<div class="options"><select id="kind" aria-label="归档位置"><option value="diary">日常回忆</option><option value="works">创作馆</option><option value="letters">时间胶囊</option><option value="press">AI 来稿</option></select><input id="byline" hidden placeholder="AI 作者署名" aria-label="AI 作者署名" maxlength="40">
+<div class="options"><select id="kind" aria-label="归档位置"><option value="diary">日常回忆</option><option value="works">创作馆</option><option value="letters">时间胶囊</option><option value="press">月下文集</option></select><input id="byline" hidden placeholder="AI 作者署名" aria-label="AI 作者署名" maxlength="40">
 <label id="seal" hidden>开启日期<input type="date" id="unlock"><small>按本机日期展示，未加密</small></label>
 <span id="draft-note"></span><button type="button" id="discard" hidden>舍弃草稿</button></div>
         <input id="write-title" class="write-title" type="text" placeholder="给这段回忆起个标题" maxlength="80" aria-label="标题">
@@ -270,6 +270,6 @@
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

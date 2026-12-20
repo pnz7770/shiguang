@@ -78,7 +78,7 @@ body[data-view=works]{--art:url(works.webp);--accent:#086579;--tint:#effcfc;--ba
 body[data-view=letters]{--art:url(letters.webp);--accent:#953f2b;--tint:#fff4e5;--base:#381f33}
 body[data-view=press]{--art:url(press.webp);--accent:#554385;--tint:#f8f4ff;--base:#231e43}
 body:is([data-view=album],[data-view=works],[data-view=letters],[data-view=press]) #view-archive{
- background:var(--base) var(--art) left center/cover fixed no-repeat;padding:6vh 4vw 6vh 53vw;
+ background:var(--base) var(--art) left 0 top 70px/cover fixed no-repeat;padding:6vh 4vw 6vh 53vw;
  --frame-deep:var(--accent);--accent-deep:var(--base);--ink:var(--base);color:var(--base)}
 #keeper:not(:empty){color:var(--accent);font:bold 15px/2 var(--font-serif);letter-spacing:.1em;border-bottom:1px solid #987d584d;margin-bottom:20px;padding-bottom:9px}
 #keeper:not(:empty):before{content:'✦　'}
@@ -92,3 +92,6 @@ body:is([data-view=album],[data-view=works],[data-view=letters],[data-view=press
  nav a{font-size:clamp(12px,3.65vw,16px)}
 }
 @media(max-width:400px){#keeper:not(:empty){letter-spacing:0}.topbar nav{gap:0}.collection .row .btn{padding:8px 10px}}
+@media(min-width:961px){
+ body:is([data-view=album],[data-view=works],[data-view=letters],[data-view=press]) .topbar{position:sticky;top:0;height:70px}
+}
