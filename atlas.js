@@ -281,7 +281,7 @@ aside button{font-size:14px;padding:6px 10px}
       box.querySelectorAll('[data-panel]').forEach((b,i)=>b.classList.toggle('on',i===n));
       if(n){
         const list=report.fields[n-1];
-        panel.innerHTML='<p>已收录 '+list.filter(Boolean).length+' 年 · 点选卡片查看当年报告</p><div class="tiles">'+list.map((x,i)=>x?'<button data-k="'+i+'" style="--ink:#'+report.years[i][6]+'"><small>'+(2017+i)+' ↗</small><br>'+esc(x)+'</button>':'').join('')+'</div><p>'+['','各年分类范围不同，百分比按原报告展示。','歌词出现次数与年报关键词分开标注。','天数、播放次数和分钟数按当年报告保留。'][n]+'</p>';
+        panel.innerHTML='<p>已收录 '+list.filter(Boolean).length+' 年 · 点选卡片查看当年报告</p><div class="tiles">'+list.map((x,i)=>x?'<button data-k="'+i+'" style="--ink:#'+report.years[i][6]+'"><small>'+(2017+i)+' ↗</small><br>'+esc(x)+'</button>':'').join('')+'</div><p>'+['','各年分类范围不同，百分比按原报告展示。','歌词出现次数与年报关键词分开标注。','2017—2022 依十年唱片墙首位封面推定。2023—2026 采用当年报告，二者排序可能不同。'][n]+'</p>';
         return;
       }
       panel.innerHTML='<div class="duo">'+select(left,'左侧年份')+select(right,'右侧年份')+'</div><div id="results"></div>';
@@ -312,7 +312,7 @@ aside button{font-size:14px;padding:6px 10px}
     }
     box.querySelectorAll('[data-panel]').forEach((b,i)=>b.onclick=()=>render(i));render(0);
   }
-  let genre='二次元',chosen=9,wallData;
+  let genre='全部',chosen=9,wallData;
   const palette=['#ffb375','#ffdcab','#cfafff','#80dce7','#ff95c5'];
   function genreCard(k){
     const values=Object.entries(report.mix[k]);
@@ -362,21 +362,42 @@ aside button{font-size:14px;padding:6px 10px}
       area.innerHTML='<div class="words">'+report.keys.map((s,i)=>'<button data-k="'+i+'" style="--ink:#'+report.years[i][6]+'"><span>'+(i+2017)+'</span><strong>'+esc(s||'—')+'</strong><span>'+esc(report.fields[1][i]||'未列出')+'</span></button>').join('')+'</div><p>大字取自十年回顾，下方保留当年的关键词与次数。</p>';return;
     }
     const names=[...new Set(report.mix.flatMap(o=>Object.keys(o)))];
-    area.innerHTML='<p>按十年回顾统一口径，不含华语流行。切换曲风，点选年份看五项占比。</p><select aria-label="选择曲风">'+names.map(n=>'<option '+(n===genre?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><div class="viz"><div class="rings"></div><div class="legend"></div></div><div class="focusyear"></div>';
+    const colors=['#ffa866','#ffe2aa','#b998ff','#68d9ee','#ed91c7','#86e2ac','#ff746c','#bacbf9','#c6d879','#eea7ff','#cb876e'];
+    area.innerHTML='<p>按十年回顾统一口径，不含华语流行。切换曲风，点选年份看五项占比。</p><select aria-label="选择曲风"><option>全部</option>'+names.map(n=>'<option '+(n===genre?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><div class="viz"><div class="rings"></div><div class="legend"></div></div><div class="focusyear"></div>';
     const select=area.querySelector('select');
+    select.value=genre;
     select.onchange=()=>{genre=select.value;draw()};
     function draw(){
+      const all=genre==='全部';
       let arcs='',list='';
+      const partColor=n=>colors[names.indexOf(n)];
+      const segments=o=>{
+        let offset=0;
+        return Object.entries(o).map(([n,val])=>{
+          const arc='<circle cx="169" cy="169" r="RADIUS" fill="none" stroke="'+partColor(n)+'" stroke-width="10" pathLength="100" stroke-dasharray="'+(val*.78-.2)+' 100" stroke-dashoffset="'+(-offset)+'" transform="rotate(130 169 169)"><title>'+esc(n)+' '+val+'%</title></circle>';
+          offset+=val*.78;
+          return arc;
+        }).join('');
+      };
       report.mix.forEach((o,i)=>{
         const v=o[genre],r=40+i*13,c='#'+report.years[i][6];
         const arc=(val,color)=>'<circle cx="169" cy="169" r="'+r+'" fill="none" stroke="'+color+'" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="'+val+' 100" transform="rotate(130 169 169)"/>';
-        arcs+='<g data-ring="'+i+'">'+arc(78,'#ffffff15')+(v?arc(v*.78,c):'')+'</g>';
-        list='<button class="'+(chosen===i?'on':'')+'" data-ring="'+i+'"><span>'+(2017+i)+'</span><b>'+(v?v+'%':'—')+'</b></button>'+list;
+        arcs+='<g data-ring="'+i+'">'+(all?segments(o).replaceAll('RADIUS',r):arc(78,'#ffffff15')+(v?arc(v*.78,c):''))+'</g>';
+        list='<button class="'+(chosen===i?'on':'')+'" data-ring="'+i+'"><span>'+(2017+i)+'</span><b>'+(all?'TOP 5':v?v+'%':'—')+'</b></button>'+list;
       });
-      area.querySelector('.rings').innerHTML='<svg viewBox="0 0 338 338" aria-hidden="true">'+arcs+'<text x="169" y="164" fill="white" text-anchor="middle">'+(2017+chosen)+'</text><text x="169" y="186" fill="#ffcf9a" text-anchor="middle">'+(report.mix[chosen][genre]?report.mix[chosen][genre]+'%':'—')+'</text></svg>';
+      area.querySelector('.rings').innerHTML='<svg viewBox="0 0 338 338" aria-hidden="true">'+arcs+'<text x="169" y="164" fill="white" text-anchor="middle">'+(2017+chosen)+'</text><text x="169" y="186" fill="#ffcf9a" text-anchor="middle">'+(all?'全部':report.mix[chosen][genre]?report.mix[chosen][genre]+'%':'—')+'</text></svg>';
       area.querySelector('.legend').innerHTML=list;
       area.querySelectorAll('[data-ring]').forEach(b=>b.onclick=()=>{chosen=+b.dataset.ring;draw()});
-      area.querySelector('.focusyear').innerHTML='<button data-k="'+chosen+'">'+(chosen+2017)+' 年 ↗</button>　'+esc(genre)+' · '+(report.mix[chosen][genre]?report.mix[chosen][genre]+'%':'未进前五')+genreCard(chosen)+'<p>— 表示未进前五，不代表没有听过。</p>';
+      const legend=names.map(n=>'<button data-tone="'+esc(n)+'" style="font-size:13px;padding:5px 9px"><span style="color:'+partColor(n)+'">●</span> '+esc(n)+'</button>').join('');
+      area.querySelector('.focusyear').innerHTML=(all?'<div class="row" style="margin-bottom:16px">'+legend+'</div>':'')+'<button data-k="'+chosen+'">'+(chosen+2017)+' 年 ↗</button>　'+(all?'全部曲风 · 每年展示前五项':esc(genre)+' · '+(report.mix[chosen][genre]?report.mix[chosen][genre]+'%':'未进前五'))+genreCard(chosen)+'<p>— 表示未进前五，不代表没有听过。</p>';
+      if(all){
+        const card=area.querySelector('.genreCard');
+        Object.keys(report.mix[chosen]).forEach((n,j)=>{
+          card.querySelectorAll('.mixbar span')[j].style.background=partColor(n);
+          card.querySelectorAll('.mixkey b')[j].style.color=partColor(n);
+        });
+        area.querySelectorAll('[data-tone]').forEach(b=>b.onclick=()=>{genre=select.value=b.dataset.tone;draw()});
+      }
     }
     draw();
   }
@@ -434,7 +455,7 @@ aside button{font-size:14px;padding:6px 10px}
     }else{
       const [hours,count,artist,song,title,story,,pack]=entry;
       main.innerHTML=hero(k<10?'VOL. '+(k+1)+'　 /　'+time(hours)+'　 ·　'+count+' 首':'SPECIAL　 /　十年纪念',esc(title),'《'+esc(song)+'》',esc(story),k<10?2017+k:'十年')+
-      tracks(k)+'<h2>录屏选页</h2><p>点开看大图，左右方向键翻页</p><div class="tiles">正在取出私人年报…</div>';
+      tracks(k)+(k===10?'<h2>十年精选 · 20 页</h2>':'<h2>录屏选页</h2>')+'<p>点开看大图，左右方向键翻页</p><div class="tiles">正在取出私人年报…</div>';
       if(k===11)gallery(q('#museum'));else if(k<10)covers(q('.annualWall'));
       (async()=>{
         let pages=cache[pack];
@@ -444,7 +465,9 @@ aside button{font-size:14px;padding:6px 10px}
           if(pack===1)pages[0]=extra[0][0];
           else if(pack===5){
             const [rubia,hito,sakura]=extra[0];
-            pages.splice(2,0,rubia);pages.splice(4,0,hito,sakura);
+            const extraSongs=(await read('rest15'))[0];
+            const [a,b,c,d,e,f,g,h,i,j]=extraSongs;
+            pages=[pages[0],a,pages[1],b,rubia,c,pages[2],d,hito,pages[3],e,sakura,pages[4],f,pages[5],g,h,pages[6],i,j,pages[7]];
           }else if(pack===8)pages.splice(3,0,extra[0][0]);
           else if(extra)pages.push(...extra[0]);
           if(report.add.includes(pack)){
@@ -467,7 +490,14 @@ aside button{font-size:14px;padding:6px 10px}
           }else if(n==='上一页')view(j-1);else if(n==='下一页')view(j+1);else zoom.hidden=true};
           dlg.onkeydown=e=>{if(!zoom.hidden&&e.key==="Escape"){e.preventDefault();zoom.hidden=true;return}if(!zoom.hidden&&['ArrowLeft','ArrowRight'].includes(e.key))view(j+(e.key==='ArrowLeft'?-1:1))};
         };
-        pics.forEach((src,j)=>{const b=document.createElement('button');b.className='shot';b.innerHTML='<img alt="第 '+(j+1)+' 页">';b.firstChild.src=src;b.onclick=()=>view(j);q('.tiles').append(b)});
+        pics.forEach((src,j)=>{const b=document.createElement('button');b.className='shot';b.innerHTML='<img alt="第 '+(j+1)+' 页">';b.firstChild.src=src;
+          if(pack===5){
+            const label=document.createElement('span');
+            label.textContent=(j<20?String(j+1).padStart(2,'0')+'　':'')+report.seq15[j];
+            label.style.cssText='display:block;padding:8px;color:inherit;font-size:14px';
+            b.append(label);
+          }
+          b.onclick=()=>view(j);q('.tiles').append(b)});
       })().catch(()=>{if(id===seq)q('.tiles').textContent='读取失败，请重新点选年份。'});
     }
     q('nav .on').scrollIntoView({block:'nearest',inline:'nearest'});dlg.scrollTop=0;
@@ -475,7 +505,7 @@ aside button{font-size:14px;padding:6px 10px}
   ui.addEventListener("click",e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k)show(+b.dataset.k);if(b.dataset.m){metric=+b.dataset.m;show(-1)}});
   launch.onclick=async()=>{
     const id=++seq;dlg.showModal();main.textContent='正在翻开年鉴…';q('nav').replaceChildren();
-    try{const [data]=await read('listening-v14');if(seq===id){report=data;show(-1)}}
+    try{const [data]=await read('listening-v15');if(seq===id){report=data;show(-1)}}
     catch{if(seq===id)main.textContent='未读到私人年鉴，请检查连接后重试。'}
   };
   return launch;
