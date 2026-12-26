@@ -4,6 +4,7 @@ function setupAtlas(){
   const kinds={图书:'书单',影视:'影视',音乐:'歌单',游戏:'游戏'};
   const header='年份,Steam玩过游戏数,网易云听过歌曲数,网易云播放次数';
   let cfg, book, sha, busy=false, loading=false, page=0, key='', packs=new Map();
+  const musicButton=listeningJournal(read);
   setupReplay(()=>book?.steam);
   const dialog=$('#volume');
   const msg=t=>$('#shelf-status').textContent=t;
@@ -143,6 +144,7 @@ function setupAtlas(){
     if(cfg!==state.config){
       book=null;cfg=state.config;packs=new Map();$('#report').value='';$('#marked').value='';load();
     }
+    musicButton.hidden=!book;
     $('#steam-open').hidden=!book?.steam;
     const all=available('cabinet').map(local=>({local,category:local.catalog?.drawer,row:[local.title,local.catalog?.stars?.length,local.date,'',Object.values(local.catalog||{}).join(' '),null,[local.text,...(local.tags||[])].join(' ')]}));
     for(const [group,category] of Object.entries(kinds)){
@@ -177,3 +179,95 @@ function setupAtlas(){
   return render;
 }
 
+
+
+
+function listeningJournal(read){
+  const launch=document.createElement('button');
+  launch.textContent='♫　拾音岁月　 ·　网易云音乐年鉴　 ↗';
+  launch.style.cssText='background:linear-gradient(115deg,#251e38,#743a56);color:#ffe3bf;width:100%;padding:17px;border-radius:13px;margin:12px 0;letter-spacing:2px';
+  $('#steam-open').after(launch);
+  const dlg=document.createElement('dialog');
+  document.body.append(dlg);
+  dlg.setAttribute('aria-label','拾音岁月');
+  dlg.style.cssText='padding:0;border:none;width:min(1100px,96vw);max-width:96vw;height:92dvh;max-height:96dvh;background:#141323;border-radius:22px;margin:auto';
+  const host=document.createElement('div');
+  dlg.append(host);
+  const ui=host.attachShadow({mode:'open'});
+  ui.innerHTML=`<style>
+  *{box-sizing:border-box} :host{display:block;color:#fff5e8;font:15px/1.75 system-ui;--gold:#ffd8a1}
+  header,nav,.row{display:flex;align-items:center;gap:8px} header{position:sticky;top:0;z-index:3;padding:12px;background:#161525f5}
+  nav{overflow:auto;flex:1} button{cursor:pointer;color:inherit;font:inherit;border:0;background:#ffffff09;padding:7px 13px;white-space:nowrap;border-radius:20px;transition:.25s}
+  button:hover,button.on{color:#181326;background:var(--gold)}
+  main{padding:3% 5% 6%;background:radial-gradient(ellipse at 85% 10%,var(--tone),transparent 53%),#141323;min-height:80dvh}
+  h1,h2{font:normal clamp(32px,5vw,58px)/1.3 Georgia,serif;margin:15px 0}h2{font-size:24px}
+  small{letter-spacing:2px;color:var(--gold)}p{color:#e1dceb;max-width:44em}
+  .hero{display:flex;align-items:center;justify-content:space-between;padding:25px 0;gap:20px}
+  .disc{flex:none;width:clamp(135px,23vw,255px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(#06060d55 0 1px,transparent 2px 4px),conic-gradient(#12101c,#676273,#080714,#292533,#100f1a,#797185,#12101c);box-shadow:0 18px 48px #0007,0 0 65px var(--tone)}
+  .disc b{display:grid;place-items:center;background:var(--gold);color:#251a29;border-radius:50%;width:43%;aspect-ratio:1;font:italic 25px Georgia}
+  .bars{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin:22px 0}
+  .bars button{padding:8px 0;font:14px Georgia;border-radius:9px}
+  i{display:block;width:54%;margin:8px auto;border-radius:8px 8px 2px 2px;background:linear-gradient(var(--ink),#835888);transform-origin:bottom;animation:rise .6s ease-out}
+  @keyframes rise{from{transform:scaleY(.01)}}@media(prefers-reduced-motion:reduce){i{animation:none}}
+  article{padding:20px;background:#ffffff08;border:1px solid #ffffff16;border-radius:20px;margin:16px 0}
+  .row{flex-wrap:wrap}.row button{white-space:normal}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
+  .tiles button{white-space:normal;text-align:left;padding:15px;border-radius:12px;overflow-wrap:anywhere;border-top:2px solid var(--ink)}
+  img{display:block;width:100%;border-radius:10px}.tiles .shot{padding:0;border:none}
+  aside{position:fixed;inset:0;z-index:6;background:#090914fa;text-align:center;padding:4vh 0}
+  aside img{height:80dvh;object-fit:contain;margin-bottom:8px}
+  @media(max-width:650px){.hero{flex-direction:column-reverse;text-align:center}.bars button{font-size:11px}.tiles{grid-template-columns:1fr 1fr}article{padding:12px}nav button{padding:6px 9px}}
+  </style><header><nav></nav><button aria-label="关闭">✕</button></header><main></main><aside hidden></aside>`;
+  const q=s=>ui.querySelector(s),main=q('main'),zoom=q('aside');
+  let seq=0,metric=0,report,cache={};
+  q('header>button').onclick=()=>dlg.close();
+  dlg.oncancel=e=>{if(!zoom.hidden){e.preventDefault();zoom.hidden=true}};
+  dlg.onclose=()=>{seq++;dlg.onkeydown=null;zoom.replaceChildren();zoom.hidden=true;main.replaceChildren();cache={};report=null};
+  function show(k){
+    const id=++seq,{years,special,notes}=report;
+    const entry=k<10?years[k]:special[k-10],all=k===-1;
+    const color=entry?'#'+entry[6]:'#ffca94';
+    main.style.setProperty('--gold',color);main.style.setProperty('--tone',color+'44');
+    q('nav').innerHTML=['总览','十年精选','十年时光轴',...years.map((_,i)=>2017+i)].map((t,i)=>{
+      const n=[-1,10,11][i]??i-3;
+      return '<button data-k="'+n+'" class="'+(k===n?'on':'')+'">'+t+'</button>'
+    }).join('');
+    const time=h=>Math.floor(h)+' 小时 '+(Math.round(h*60)%60?Math.round(h*60)%60+' 分':'');
+    const hero=(label,title,line,detail,disc)=>`<div class="hero"><div><small>${label}</small><h1>${title}</h1><h2>${line}</h2><p>${detail}</p></div><div class="disc"><b>${disc}</b></div></div>`;
+    if(all){
+      const max=Math.max(...years.map(y=>y[metric]));
+      main.innerHTML=hero('NETEASE MUSIC　 /　2017 — 2026','拾音岁月','约 '+Math.round(years.reduce((a,y)=>a+y[0],0)).toLocaleString()+' 小时的陪伴','十本年度歌单，两份十年纪念。选择一根音柱，翻回那一年的冬天。','33⅓')+
+      '<div class="row"><button data-k="10">✦ 十年精选集</button><button data-k="11">◎ 十年音乐时光轴</button></div>'+
+      '<article><div class="row">'+['时长 · 小时','歌曲 · 首'].map((t,i)=>'<button data-m="'+i+'" class="'+(i===metric?'on':'')+'">'+t+'</button>').join('')+'</div><div class="bars">'+years.map((y,i)=>{
+        const h=145*y[metric]/max;
+        return `<button data-k="${i}" style="--ink:#${y[6]};padding-top:${155-h}px">${Math.floor(y[metric])}<i style="height:${h}px"></i>${2017+i}</button>`
+      }).join('')+'</div>按各年报告统计，柱图仅显示整数。十年特辑单独收藏。</article><h2>时光交集</h2>'+notes.map(t=>'<p>'+esc(t)+'</p>').join('')+
+      '<h2>年度唱片架</h2><div class="tiles">'+years.map((y,i)=>`<button data-k="${i}" style="--ink:#${y[6]}">${2017+i}　↗<br><b>${esc(y[3])}</b><br>${y[2]?'年度歌手<br>'+esc(y[2]):'年度歌单'}</button>`).join('')+'</div>';
+    }else{
+      const [hours,count,artist,song,title,story,,pack]=entry;
+      main.innerHTML=hero(k<10?'VOL. '+(k+1)+'　 /　'+time(hours)+'　 ·　'+count+' 首':'SPECIAL　 /　十年纪念',esc(title),'《'+esc(song)+'》',esc(story),k<10?2017+k:'十年')+
+      (artist?'<small>年度歌手　'+esc(artist)+'</small>':'')+'<h2>录屏选页</h2><p>点开看大图，左右方向键翻页</p><div class="tiles">正在取出私人年报…</div>';
+      (async()=>{
+        const pages=cache[pack]||(await read('listening-'+pack))[0];
+        if(id!==seq)return;
+        cache[pack]=pages;
+        const pics=(pack===8?(k===11?pages.slice(4):pages.slice(0,4)):pages).filter(x=>/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(x));
+        q('.tiles').replaceChildren();
+        const view=j=>{
+          j=(j+pics.length)%pics.length;zoom.hidden=false;
+          zoom.innerHTML='<img alt="年报选页"><button>上一页</button>　'+(j+1)+' / '+pics.length+'　<button>下一页</button>　<button>收起</button>';
+          q('aside img').src=pics[j];zoom.onclick=e=>{const n=e.target.textContent;if(n==='上一页')view(j-1);else if(n==='下一页')view(j+1);else zoom.hidden=true};
+          dlg.onkeydown=e=>{if(!zoom.hidden&&e.key==="Escape"){e.preventDefault();zoom.hidden=true;return}if(!zoom.hidden&&['ArrowLeft','ArrowRight'].includes(e.key))view(j+(e.key==='ArrowLeft'?-1:1))};
+        };
+        pics.forEach((src,j)=>{const b=document.createElement('button');b.className='shot';b.innerHTML='<img alt="第 '+(j+1)+' 页">';b.firstChild.src=src;b.onclick=()=>view(j);q('.tiles').append(b)});
+      })().catch(()=>{if(id===seq)q('.tiles').textContent='读取失败，请重新点选年份。'});
+    }
+    q('.on').scrollIntoView({block:'nearest',inline:'nearest'});dlg.scrollTop=0;
+  }
+  ui.addEventListener("click",e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k)show(+b.dataset.k);if(b.dataset.m){metric=+b.dataset.m;show(-1)}});
+  launch.onclick=async()=>{
+    const id=++seq;dlg.showModal();main.textContent='正在翻开年鉴…';q('nav').replaceChildren();
+    try{const [data]=await read('listening');if(seq===id){report=data;show(-1)}}
+    catch{if(seq===id)main.textContent='未读到私人年鉴，请检查连接后重试。'}
+  };
+  return launch;
+}
