@@ -229,7 +229,7 @@ input{border:1px solid #ffffff42;border-radius:14px;background:#ffffff0b;width:1
 input::placeholder{color:#c7bfd5}
 .hits{max-height:330px;overflow:auto}.hits button{display:block;margin:6px 0;text-align:left;white-space:normal;width:100%}
 .frame{height:78dvh;overflow:auto;overscroll-behavior:contain;margin-bottom:10px}
-.frame img{height:100%;cursor:zoom-in;margin:auto}
+.frame img[hidden]{display:none}.frame img{height:100%;cursor:zoom-in;margin:auto}
 .frame.large img{width:clamp(600px,80vw,972px);height:auto;cursor:zoom-out}
 aside button{font-size:14px;padding:6px 10px}
 @media(max-width:650px){.quarters{grid-template-columns:1fr 1fr}}
@@ -244,14 +244,33 @@ aside button{font-size:14px;padding:6px 10px}
 #compare .tiles button{line-height:1.7}
 #compare .row button{font-size:14px}
 #compare summary{cursor:pointer;padding:14px 0;color:var(--gold)}
+.mixbar{display:flex;gap:2px;height:14px;border-radius:15px;overflow:hidden;margin:14px 0}
+.mixkey{display:flex;flex-wrap:wrap;gap:6px 18px}
+.genreCard,.focusyear,.recordwall,.words{margin:18px 0}
+.exhibit select{background:#332942;color:#ffdfc4;border:1px solid #ffffff40;border-radius:12px;padding:9px 18px;font-size:16px}
+.viz{display:grid;align-items:center;grid-template-columns:1.7fr 1fr;gap:4%}
+.rings svg{display:block;width:100%;max-width:430px;margin:auto}
+.rings g{cursor:pointer}
+.rings g:hover{filter:brightness(1.4)}
+.legend button{display:flex;justify-content:space-between;width:100%;margin:3px 0;padding:4px 14px}
+.shelfline{display:grid;grid-template-columns:52px repeat(5,1fr);align-items:end;gap:2%;border-bottom:2px solid #bf9470;padding-top:12px;background:linear-gradient(transparent 55%,#0005)}
+.shelfline button{padding:4px 0}
+.shelfline .sleeve{background-image:var(--sleeves);background-size:771.43% 1714.29%;aspect-ratio:1;border-radius:4px 4px 0 0;box-shadow:0 0 15px #0005}
+.sleeve:hover{transform:translateY(-5px);outline:1px solid var(--shade)}
+.recordwall{max-width:685px;margin:auto}
+.words{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.words button{white-space:normal;text-align:left;border-left:2px solid var(--ink);background:linear-gradient(125deg,#ffffff0f,transparent);color:#fff;font-size:13px}
+.words strong{display:block;font:36px KaiTi,serif;color:var(--ink);margin:8px 0}
+.words button:hover{background:#ffffff23}
+@media(max-width:600px){.viz{grid-template-columns:1fr;gap:0}.legend{display:grid;grid-template-columns:repeat(2,1fr);gap:3px}.shelfline{grid-template-columns:40px repeat(5,1fr)}.shelfline button{font-size:12px}.words button{padding:9px}.mixkey{font-size:14px}}
 </style><header><nav></nav><button aria-label="关闭">✕</button></header><main></main><aside hidden></aside>`;
   const q=s=>ui.querySelector(s),main=q('main'),zoom=q('aside');
   let seq=0,metric=0,report,cache={};
   q('header>button').onclick=()=>dlg.close();
   dlg.oncancel=e=>{if(!zoom.hidden){e.preventDefault();zoom.hidden=true}};
-  dlg.onclose=()=>{seq++;dlg.onkeydown=null;zoom.replaceChildren();zoom.hidden=true;main.replaceChildren();cache={};report=null};
+  dlg.onclose=()=>{seq++;dlg.onkeydown=null;zoom.replaceChildren();zoom.hidden=true;main.replaceChildren();cache={};report=null;wallData=null};
 
-  const labels=['听歌风格','歌词与关键词','年度专辑'];
+  const labels=['曲风 · 十年口径','歌词与关键词','年度专辑'];
   let left=6,right=9;
   function comparison(){
     const box=q('#compare');
@@ -281,7 +300,7 @@ aside button{font-size:14px;padding:6px 10px}
           row('听歌时长',i=>duration(mins(i)))+row('歌曲数',i=>years[i][1]+' 首')+row('年度歌手',i=>years[i][2])+row('榜首',i=>years[i][3])+
           '<p class="echo">同名上榜 · '+match.length+' 首<br>'+match.join('<br>')+'</p><details><summary>并排看两年 TOP 10</summary>'+top[left].map((_,j)=>row('#'+(j+1),i=>top[i][j].slice(0,2).join(' · '))).join('')+'</details>'+
           labels.map((s,j)=>row(s,i=>report.fields[j][i])).join('')+
-          (Math.max(left,right)>=4?[...'春夏秋冬'].map((s,j)=>row(s+'日最爱',i=>report.seasons[i-4]?.[j])).join(''):'')+
+          (Math.max(left,right)>=3?[...'春夏秋冬'].map((s,j)=>row(s+'日最爱',i=>report.seasons[i-3]?.[j])).join(''):'')+
           '<p>— 表示录屏中未确认。曲风口径因年份而异。同名统计按完整歌名匹配，可能包含不同版本。</p>';
       };
       selects.forEach((el,j)=>el.onchange=()=>{
@@ -293,15 +312,87 @@ aside button{font-size:14px;padding:6px 10px}
     }
     box.querySelectorAll('[data-panel]').forEach((b,i)=>b.onclick=()=>render(i));render(0);
   }
+  let genre='二次元',chosen=9,wallData;
+  const palette=['#ffb375','#ffdcab','#cfafff','#80dce7','#ff95c5'];
+  function genreCard(k){
+    const values=Object.entries(report.mix[k]);
+    return '<div class="genreCard"><small>十年回顾 · 不含华语流行</small><div class="mixbar">'+values.map(([n,v],i)=>'<span style="width:'+v+'%;background:'+palette[i]+'" title="'+esc(n)+' '+v+'%"></span>').join('')+'</div><div class="mixkey">'+values.map(([n,v],i)=>'<span><b style="color:'+palette[i]+'">●</b> '+esc(n)+' '+v+'%</span>').join('')+'</div></div>';
+  }
+  function shelfLine(i){
+    return '<div class="shelfline"><button data-k="'+i+'">'+(2017+i)+'</button>'+Array.from({length:5},(_,j)=>{
+      const x=[110,180,249,318,387][j],y=[820,745,668,590,515,439,362,285,208,131][i];
+      return '<button class="sleeve" aria-label="'+(2017+i)+' 年专辑 '+(j+1)+'" data-year="'+i+'" data-slot="'+j+'" style="background-position:'+100*x/423+'% '+100*y/1017+'%;--shade:#'+report.years[i][6]+'"></button>';
+    }).join('')+'</div>';
+  }
+  async function covers(host){
+    const ticket=seq;
+    try{
+      const assets=wallData||(await read('add14-8'))[0];
+      if(ticket!==seq||!host.isConnected)return;
+      wallData=assets;
+      const src=wallData[1];
+      if(!/^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(src))throw Error();
+      host.style.setProperty('--sleeves','url("'+src+'")');
+      host.querySelectorAll('.sleeve').forEach(b=>b.onclick=()=>{
+        const y=+b.dataset.year,slot=+b.dataset.slot;
+        zoom.innerHTML='<div class="frame"><div class="bigdisc"></div><h2>'+(2017+y)+' · TOP '+(slot+1)+'</h2><p>十年回顾 · 年度专辑封面</p><img hidden alt="十年唱片墙"></div><button>完整原图</button> <button>收起</button>';
+        const disc=q('.bigdisc');
+        disc.style.cssText='margin:6vh auto;width:min(62vw,42dvh);aspect-ratio:1;box-shadow:0 14px 60px #0009;background-size:771.43% 1714.29%;background-position:'+b.style.backgroundPosition;
+        disc.style.backgroundImage='url("'+src+'")';
+        q('aside p').style.margin='auto';
+        zoom.hidden=false;q('aside img').src=src;q('aside button').focus({preventScroll:true});
+        zoom.onclick=e=>{
+          if(e.target.textContent==='完整原图'){
+            q('.frame').replaceChildren(q('aside img'));q('aside img').hidden=false;e.target.hidden=true;
+          }else zoom.hidden=true;
+        };
+        dlg.onkeydown=e=>{if(!zoom.hidden&&e.key==='Escape'){e.preventDefault();zoom.hidden=true}};
+      });
+    }catch{if(host.isConnected)host.textContent='唱片墙读取失败，请重新打开。'}
+  }
+  function gallery(host,mode=0){
+    host.innerHTML='<small>2017 — 2026　 /　十年回顾</small><h2>十年拾音</h2><div class="row">'+['曲风进化史','年度关键词','唱片墙'].map((s,i)=>'<button data-gallery="'+i+'" class="'+(i===mode?'on':'')+'">'+s+'</button>').join('')+'</div><div class="exhibit"></div>';
+    host.querySelectorAll('[data-gallery]').forEach((b,i)=>b.onclick=()=>gallery(host,i));
+    const area=host.querySelector('.exhibit');
+    if(mode===2){
+      area.innerHTML='<p>每年 TOP 5 专辑 · 点年份翻阅年报，点封面放大或查看完整原图。</p><div class="recordwall">'+report.years.map((_,i)=>shelfLine(i)).reverse().join('')+'</div>';
+      covers(area);return;
+    }
+    if(mode===1){
+      area.innerHTML='<div class="words">'+report.keys.map((s,i)=>'<button data-k="'+i+'" style="--ink:#'+report.years[i][6]+'"><span>'+(i+2017)+'</span><strong>'+esc(s||'—')+'</strong><span>'+esc(report.fields[1][i]||'未列出')+'</span></button>').join('')+'</div><p>大字取自十年回顾，下方保留当年的关键词与次数。</p>';return;
+    }
+    const names=[...new Set(report.mix.flatMap(o=>Object.keys(o)))];
+    area.innerHTML='<p>按十年回顾统一口径，不含华语流行。切换曲风，点选年份看五项占比。</p><select aria-label="选择曲风">'+names.map(n=>'<option '+(n===genre?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><div class="viz"><div class="rings"></div><div class="legend"></div></div><div class="focusyear"></div>';
+    const select=area.querySelector('select');
+    select.onchange=()=>{genre=select.value;draw()};
+    function draw(){
+      let arcs='',list='';
+      report.mix.forEach((o,i)=>{
+        const v=o[genre],r=40+i*13,c='#'+report.years[i][6];
+        const arc=(val,color)=>'<circle cx="169" cy="169" r="'+r+'" fill="none" stroke="'+color+'" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="'+val+' 100" transform="rotate(130 169 169)"/>';
+        arcs+='<g data-ring="'+i+'">'+arc(78,'#ffffff15')+(v?arc(v*.78,c):'')+'</g>';
+        list='<button class="'+(chosen===i?'on':'')+'" data-ring="'+i+'"><span>'+(2017+i)+'</span><b>'+(v?v+'%':'—')+'</b></button>'+list;
+      });
+      area.querySelector('.rings').innerHTML='<svg viewBox="0 0 338 338" aria-hidden="true">'+arcs+'<text x="169" y="164" fill="white" text-anchor="middle">'+(2017+chosen)+'</text><text x="169" y="186" fill="#ffcf9a" text-anchor="middle">'+(report.mix[chosen][genre]?report.mix[chosen][genre]+'%':'—')+'</text></svg>';
+      area.querySelector('.legend').innerHTML=list;
+      area.querySelectorAll('[data-ring]').forEach(b=>b.onclick=()=>{chosen=+b.dataset.ring;draw()});
+      area.querySelector('.focusyear').innerHTML='<button data-k="'+chosen+'">'+(chosen+2017)+' 年 ↗</button>　'+esc(genre)+' · '+(report.mix[chosen][genre]?report.mix[chosen][genre]+'%':'未进前五')+genreCard(chosen)+'<p>— 表示未进前五，不代表没有听过。</p>';
+    }
+    draw();
+  }
+
   function tracks(k){
-    if(k>=10)return '';
-    const seasons=report.seasons[k-4];
-    let out='<p>'+esc(report.facts[k])+'</p>'+labels.map((s,j)=>report.fields[j][k]?'<p><small>'+s+'</small>　'+esc(report.fields[j][k])+'</p>':'').join('');
+    if(k>=10)return k===11?'<article id="museum"></article><p>'+esc(report.personality||'')+'</p>':'';
+    const seasons=report.seasons[k-3];
+    let out='<article><small>年度歌手　'+esc(report.years[k][2])+(report.plays[k]?' · '+report.plays[k]+' 次':'')+'</small><p>'+esc(report.facts[k])+'</p><h2>听歌风格</h2>'+genreCard(k)+
+       (report.orig[k]?'<p><small>当年报告</small>　'+esc(report.orig[k])+'</p>':'')+
+       '<div class="duo"><div><small>年度关键词</small><p>'+esc(report.fields[1][k]||'未列出')+'</p></div><div><small>年度专辑</small><p>'+esc(report.fields[2][k]||'未列出')+'</p></div></div><small>十年回顾 · 专辑 TOP 5</small><div class="annualWall">'+shelfLine(k)+'</div></article>';
+    if(report.albums?.[k])out+='<details><summary>当年报告 · 最爱专辑 TOP 5</summary><ol>'+report.albums[k].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ol><p>按当年年报原序，十年唱片墙的排序可能不同。</p></details>';
     if(seasons){
       const colors=['a0e0ad','78dffd','ffbc70','c6b7ff'];
       out+='<h2>四季最爱</h2><div class="quarters">'+seasons.map((title,i)=>{
         const artist=report.top[k].find(row=>row[0]===title)?.[1];
-        return '<section style="--edge:#'+colors[i]+';--wash:#'+colors[i]+'29"><b>'+('春夏秋冬'[i])+'</b>'+esc(title)+'<sub>'+esc(artist||'')+'</sub><sub>'+esc(report.seasonNotes[k-4][i]||'')+'</sub></section>'
+        return '<section style="--edge:#'+colors[i]+';--wash:#'+colors[i]+'29"><b>'+('春夏秋冬'[i])+'</b>'+esc(title)+'<sub>'+esc(artist||'')+'</sub><sub>'+esc(report.seasonNotes[k-3][i]||'')+'</sub></section>'
       }).join('')+'</div>';
     }
     return out+'<article><small>TRACK LIST　 /　'+(2017+k)+'</small><h2>年度 TOP 10</h2>'+
@@ -309,6 +400,7 @@ aside button{font-size:14px;padding:6px 10px}
       '<p>按年报原序。仅列可确认的歌手与次数，… 表示原文未完整显示。'+(k>=8?'播放天数也影响排名。':'')+'</p></article>';
   }
   function show(k){
+    zoom.hidden=true;
     const id=++seq,{years,special,notes}=report;
     const entry=k<10?years[k]:special[k-10],all=k===-1;
     const color=entry?'#'+entry[6]:'#ffca94';
@@ -330,6 +422,8 @@ aside button{font-size:14px;padding:6px 10px}
       '<h2>年度唱片架</h2><div class="tiles">'+years.map((y,i)=>`<button data-k="${i}" style="--ink:#${y[6]}">${2017+i}　↗<br><b>${esc(y[3])}</b><br>${y[2]?'年度歌手<br>'+esc(y[2]):'年度歌单'}</button>`).join('')+'</div>';
       q('.bars').parentElement.insertAdjacentHTML('afterend','<h2>十年曲库</h2><input type="search" aria-label="搜索历年歌单" placeholder="搜歌名、歌手或年份 · 100 条上榜记录"><div class="hits"></div>');
       q('.bars').parentElement.insertAdjacentHTML('afterend','<article id="compare"></article>');comparison();
+      q('.bars').parentElement.insertAdjacentHTML('afterend','<article id="museum"></article>');
+      gallery(q('#museum'));
       q('input').oninput=e=>{
         const term=e.target.value.trim().toLowerCase();
         q('.hits').innerHTML=term?report.top.flatMap((rows,y)=>rows.map(([t,s],j)=>{
@@ -340,7 +434,8 @@ aside button{font-size:14px;padding:6px 10px}
     }else{
       const [hours,count,artist,song,title,story,,pack]=entry;
       main.innerHTML=hero(k<10?'VOL. '+(k+1)+'　 /　'+time(hours)+'　 ·　'+count+' 首':'SPECIAL　 /　十年纪念',esc(title),'《'+esc(song)+'》',esc(story),k<10?2017+k:'十年')+
-      (artist?'<small>年度歌手　'+esc(artist)+'</small>':'')+tracks(k)+'<h2>录屏选页</h2><p>点开看大图，左右方向键翻页</p><div class="tiles">正在取出私人年报…</div>';
+      tracks(k)+'<h2>录屏选页</h2><p>点开看大图，左右方向键翻页</p><div class="tiles">正在取出私人年报…</div>';
+      if(k===11)gallery(q('#museum'));else if(k<10)covers(q('.annualWall'));
       (async()=>{
         let pages=cache[pack];
         if(!pages){
@@ -352,6 +447,11 @@ aside button{font-size:14px;padding:6px 10px}
             pages.splice(2,0,rubia);pages.splice(4,0,hito,sakura);
           }else if(pack===8)pages.splice(3,0,extra[0][0]);
           else if(extra)pages.push(...extra[0]);
+          if(report.add.includes(pack)){
+            const add=pack===8&&wallData?wallData:(await read('add14-'+pack))[0];
+            if(pack===8&&id===seq)wallData=add;
+            pages.push(...add);
+          }
         }
         if(id!==seq)return;
         cache[pack]=pages;
@@ -370,12 +470,12 @@ aside button{font-size:14px;padding:6px 10px}
         pics.forEach((src,j)=>{const b=document.createElement('button');b.className='shot';b.innerHTML='<img alt="第 '+(j+1)+' 页">';b.firstChild.src=src;b.onclick=()=>view(j);q('.tiles').append(b)});
       })().catch(()=>{if(id===seq)q('.tiles').textContent='读取失败，请重新点选年份。'});
     }
-    q('.on').scrollIntoView({block:'nearest',inline:'nearest'});dlg.scrollTop=0;
+    q('nav .on').scrollIntoView({block:'nearest',inline:'nearest'});dlg.scrollTop=0;
   }
   ui.addEventListener("click",e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k)show(+b.dataset.k);if(b.dataset.m){metric=+b.dataset.m;show(-1)}});
   launch.onclick=async()=>{
     const id=++seq;dlg.showModal();main.textContent='正在翻开年鉴…';q('nav').replaceChildren();
-    try{const [data]=await read('listening-v13');if(seq===id){report=data;show(-1)}}
+    try{const [data]=await read('listening-v14');if(seq===id){report=data;show(-1)}}
     catch{if(seq===id)main.textContent='未读到私人年鉴，请检查连接后重试。'}
   };
   return launch;
