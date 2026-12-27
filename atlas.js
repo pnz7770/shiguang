@@ -187,6 +187,11 @@ function listeningJournal(read){
   launch.textContent='♫　拾音岁月　 ·　网易云音乐年鉴　 ↗';
   launch.style.cssText='background:linear-gradient(115deg,#251e38,#743a56);color:#ffe3bf;width:100%;padding:17px;border-radius:13px;margin:12px 0;letter-spacing:2px';
   $('#steam-open').after(launch);
+  const ranking=document.createElement('button');
+  ranking.textContent='♫　全时段长听榜　 ·　网易云所有时间 Top 100 ↗';
+  ranking.style.cssText=launch.style.cssText;
+  $('#steam-open').after(ranking);
+  ranking.onclick=()=>launch.click();
   const dlg=document.createElement('dialog');
   document.body.append(dlg);
   dlg.setAttribute('aria-label','拾音岁月');
