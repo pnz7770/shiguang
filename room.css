@@ -18,7 +18,7 @@ nav a.active,nav a:hover{color:var(--frame-deep);border-color:#8f984f}
 .scene{position:relative;isolation:isolate;height:clamp(50vw,calc(100svh - 70px),66vw);overflow:hidden;background:#efc493}
 .scene:before,.scene:after{content:'';position:absolute;inset:0;z-index:-2;background:url(study.webp) center 48%/cover;transition:filter .8s}
 .scene:after{background:radial-gradient(ellipse 41% 52% at 10% 30%,#fff8ecd9 10%,#fff7e886 54%,transparent 92%);z-index:-1}
-.scene.night{background:#11152d url('/shiguang/study-night.png?v=13') center 48%/cover no-repeat!important}.scene.night:before,.scene.night:after{background:none!important;filter:none!important}
+.scene.night{background:#11152d url('/shiguang/study-night.jpg?v=14') center 48%/cover no-repeat!important}.scene.night:before,.scene.night:after{background:none!important;filter:none!important}
 .night:after{background:radial-gradient(ellipse 52% 70% at 9% 25%,#10183bc9,transparent),radial-gradient(circle at 92% 79%,#ffaf4859,transparent 18%),#231b5a38}
 .night .welcome{color:#fff7dd;text-shadow:0 2px 10px #241945}
 .night .pen{background:#413769;border-color:#e9c98c}
