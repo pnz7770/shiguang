@@ -262,9 +262,13 @@
         '#ma-dialog .ma-info{flex:1;min-width:0}',
         '#ma-dialog .ma-song{font-size:15px;font-weight:600;line-height:1.45;color:#2e2822;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '#ma-dialog .ma-artist{font-size:12.5px;color:#6f6656;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-        '#ma-dialog .ma-plays{flex-shrink:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:#4e7f9d;white-space:nowrap}',
+        '#ma-dialog .ma-plays{flex-shrink:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:#315e79;white-space:nowrap;background:rgba(108,159,190,.12);border:1px solid rgba(78,127,157,.2);border-radius:999px;padding:5px 9px}',
+        '#ma-dialog .ma-row:nth-child(-n+3){background:linear-gradient(90deg,rgba(245,153,44,.08),transparent 55%)}',
+        '#ma-dialog .ma-row:nth-child(1) .ma-rank{color:#b56a00}',
+        '#ma-dialog .ma-row:nth-child(2) .ma-rank{color:#71808c}',
+        '#ma-dialog .ma-row:nth-child(3) .ma-rank{color:#9b684b}',
         '#ma-dialog .ma-empty{text-align:center;color:#6f6656;padding:40px 0;font-size:14px}',
-        '@media (max-width:640px){#music-archive-section{padding:14px}#ma-dialog .ma-head{padding:12px 14px 10px}#ma-dialog .ma-tools{padding:8px 12px}#ma-dialog .ma-list{padding:6px 6px 18px}#ma-dialog .ma-row{gap:10px;padding:8px 6px}#ma-dialog .ma-cover{width:46px;height:46px}#ma-dialog .ma-song{font-size:14px}#ma-dialog .ma-plays{font-size:12px}}'
+        '@media (max-width:640px){#music-archive-section{padding:14px}#ma-dialog .ma-head{padding:12px 14px 10px}#ma-dialog .ma-tools{padding:8px 12px}#ma-dialog .ma-list{padding:6px 6px 18px}#ma-dialog .ma-row{gap:8px;padding:8px 5px}#ma-dialog .ma-cover{width:46px;height:46px}#ma-dialog .ma-song{font-size:14px}#ma-dialog .ma-plays{font-size:11px;padding:4px 6px}#ma-dialog .ma-rank{width:28px;font-size:12px}}'
       ].join('\n');
       document.head.appendChild(st);
     }
@@ -368,7 +372,9 @@
         return;
       }
       const total = currentData.tracks.length;
-      sub.textContent = '共 ' + total + ' 首 · 整理自截图 · 更新于 ' + (currentData.updatedAt || '—') + (hasCloud() ? '' : '（本机显示）');
+      const totalPlays = currentData.tracks.reduce((sum, t) => sum + Number(t.plays || 0), 0);
+      const top = currentData.tracks[0];
+      sub.textContent = '共 ' + total + ' 首 · 合计 ' + totalPlays.toLocaleString('zh-CN') + ' 次 · 榜首 ' + (top ? top.title : '—') + ' · 更新于 ' + (currentData.updatedAt || '—') + (hasCloud() ? '' : '（本机显示）');
       const q = searchQuery.trim().toLowerCase();
       const rows = currentData.tracks.filter((t) =>
         !q || String(t.title).toLowerCase().includes(q) || String(t.artist).toLowerCase().includes(q) || String(t.rank) === q
