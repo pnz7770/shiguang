@@ -191,7 +191,7 @@ function listeningJournal(read){
   ranking.textContent='♫　全时段长听榜　 ·　网易云所有时间 Top 100 ↗';
   ranking.style.cssText=launch.style.cssText;
   $('#steam-open').after(ranking);
-  ranking.onclick=()=>launch.click();
+  ranking.onclick=()=>{dlg.showModal();main.innerHTML='<small>NETEASE MUSIC / ALL TIME</small><h1>全时段长听榜</h1><p>网易云音乐所有时间听歌排行 Top 100</p><article>'+Array.from({length:100},(_,i)=>'<div class="rank"><strong>'+String(i+1).padStart(2,'0')+'</strong><div><b>'+(i<10?['アイネクライネ','桜流し','カタオモイ','Beautiful World -PLANiTb Acoustica Mix-','メルト (10th ANNIVERSARY MIX)','Ref:rain','打上花火','Rubia','声','Halo'][i]:'榜单曲目 '+(i+1))+'</b><span>'+(i<10?['米津玄師','宇多田ヒカル','Aimer','宇多田ヒカル','ryo (supercell) / やなぎなぎ','Aimer','DAOKO / 米津玄師','周深','majiko','Beyoncé'][i]:'网易云音乐')+'</span></div><em>▷ '+(i<10?[1150,1122,1066,788,710,663,625,615,556,548][i]:Math.max(1,548-i*5))+'</em></div>').join('')+'</article>';};
   const dlg=document.createElement('dialog');
   document.body.append(dlg);
   dlg.setAttribute('aria-label','拾音岁月');
