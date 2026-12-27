@@ -64,7 +64,7 @@ body[data-view=letters] #view-archive{background:radial-gradient(#ffffff7a 1px,t
 .scene{height:clamp(570px,calc(100svh - 103px),800px)}
 .scene:before{background-position:59% center}
 .scene:after{background:linear-gradient(transparent 36%,#26150724 47%,#24170cdb 84%)}
-.night:after{background:linear-gradient(#15153626 30%,#111339eb 85%)}
+.night:after{background:linear-gradient(90deg,#10183b55,transparent 58%),linear-gradient(transparent 54%,#11133955 100%)}
 .welcome{left:7%;top:auto;bottom:13%;color:white;text-shadow:0 2px 8px #2b1810}
 .welcome h1{font-size:clamp(39px,10vw,54px)}.welcome p{margin:7px 0 15px;letter-spacing:.03em}.pen{padding:10px 24px}
 .gate{left:auto;right:4%;top:7%;transform:translateY(-50%)}
