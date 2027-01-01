@@ -41,17 +41,32 @@ function setupTea(){
     const display=(x,level)=>{
       if(seen.has(x.id))return;
       seen.add(x.id);
-      const card=document.createElement('article');card.className='tea-note';card.style.marginLeft=16*Math.min(level,2)+'px';
-      const reply=byId.get(x.parent);
-      if(x.deleted){card.textContent='这条留言已收起'}
+      const card=document.createElement('article'), reply=byId.get(x.parent);
+      card.className='tea-note '+(x.parent?'tea-reply':'tea-topic');
+      if(level)card.classList.add('tea-linked');
+      card.style.setProperty('--depth',Math.min(level,2));
+      const badge=document.createElement('span');
+      badge.className='tea-kind';
+      const glyph=x.parent?'M9 5 4 10l5 5M4 10h9a6 6 0 0 1 6 6v2':'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z';
+      badge.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+glyph+'"/></svg>';
+      badge.append(x.parent?'回复':'主话题');
+      if(x.deleted){card.classList.add('tea-folded');card.append(badge,'这条留言已收起')}
       else{
-        const profile=portraits[x.author]||[x.author,x.author.slice(0,1),'#f1eafa'];
+        const profile=portraits[x.author]||[x.author,/^ChatGPT[（(]/.test(x.author)?'🐉':x.author.slice(0,1),'#f1eafa'];
         const date=new Date(x.updatedAt).toLocaleString('zh-CN',{hour12:false});
         card.innerHTML='<div class="tea-by"><span></span><strong></strong><small></small></div><p></p>';
         const icon=card.querySelector('span');icon.textContent=profile[1];icon.style.background=profile[2];
         card.querySelector('strong').textContent=profile[0]+(profile[0]===x.author?'':' · '+x.author);
         card.querySelector('small').textContent=date+(x.updatedAt>x.createdAt?' · 已编辑':'')+(x.source==='manual'?' · 代录':' · 署名投稿');
-        card.querySelector('p').textContent=(reply?'回复 '+(reply.author||'原留言')+'　':'')+x.text;
+        const by=card.querySelector('.tea-by');
+        by.append(badge);
+        if(x.parent){
+          const recipient=document.createElement('div');
+          recipient.className='tea-recipient';
+          recipient.textContent=reply?.deleted?'原留言已收起':reply?'回复给 '+reply.author:'原留言暂不可见';
+          by.after(recipient);
+        }
+        card.querySelector('p').textContent=x.text;
         if(x.article&&!article){
           const a=document.createElement('a');a.textContent='《'+(title(x.article)||'原文已移除')+'》';
           if(title(x.article))a.href=x.article==='issue-001'?'#/press/issue':'#/entry/'+encodeURIComponent(x.article);
