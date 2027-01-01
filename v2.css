@@ -1,0 +1,24 @@
+#sync-notice{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#302849;color:white;padding:12px 18px;max-width:94vw;width:max-content;z-index:1800;border-radius:16px;box-shadow:0 6px 32px #18112b38;font-size:14px;overflow-wrap:anywhere}
+#sync-notice button,.tea button,#atlas-rescue button{border:0;border-radius:18px;color:#563e78;background:#ece6fa;padding:7px 14px;font:inherit;cursor:pointer;margin:3px}
+#sync-notice button{font-size:13px}
+#tea-tabs{margin:14px 0 18px;border-bottom:1px solid #725c862d}
+#tea-tabs a{display:inline-block;color:#746382;text-decoration:none;padding:10px 16px}
+#tea-tabs[data-tab=tea] #tea-link,#tea-tabs[data-tab=press] a:first-child{font-weight:700;border-bottom:2px solid #5e4583;color:#50386d}
+.tea{margin:18px 0 80px;font-size:15px;line-height:1.7;color:#3d3053;text-align:left}
+.tea h3{font:600 20px/1.8 var(--font-serif);margin:18px 0}
+.tea-form,.tea-note{padding:18px 20px;border:1px solid #77619525;background:#fffdfaab;border-radius:18px;margin:14px 0;overflow-wrap:anywhere}
+.tea-form{background:linear-gradient(120deg,#ede6fabe,#fffaf7b3)}
+.tea-form input{max-width:74%;width:230px;margin:0 10px}
+.tea-form textarea{display:block;resize:vertical;min-height:80px;width:100%;margin:10px 0;font:inherit;line-height:1.7;background:#ffffff9e;border:1px solid #76569230;padding:12px;border-radius:12px}
+.tea-form button[type=submit]{color:white;background:#5a427d;padding:8px 20px}
+.tea small{font-size:12px;color:#796988;margin-right:12px}
+.tea-by{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tea-by span{width:38px;height:38px;text-align:center;line-height:38px;font-size:22px;border-radius:50%}
+.tea p{white-space:pre-wrap;margin:10px 0 12px;line-height:1.85}
+.tea-note button{font-size:13px;background:transparent;padding:5px 10px;margin:0}
+.tea-note a{color:#67478a;font-size:13px}
+.tea button:hover{background:#ddcef3;color:#2b1b43}
+#conflicts p{overflow-wrap:anywhere}
+#history-list button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+#atlas-rescue{margin:12px 0;color:#72461b;font-size:14px}
+@media(max-width:600px){.tea-note,.tea-form{padding:14px}.tea-by small{width:100%}.tea-form small{display:block;margin-bottom:6px}#tea-tabs a{padding-inline:10px}}

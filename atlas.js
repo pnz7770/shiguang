@@ -4,8 +4,8 @@ function setupAtlas(){
   const kinds={图书:'书单',影视:'影视',音乐:'歌单',游戏:'游戏'};
   const header='年份,Steam玩过游戏数,网易云听过歌曲数,网易云播放次数';
   let cfg, book, sha, busy=false, loading=false, page=0, key='', packs=new Map();
-  const musicButton=listeningJournal(read);
-  setupReplay(()=>book?.steam);
+  let musicButton={};try{musicButton=listeningJournal(read)}catch{toast('音乐年鉴暂不可用')}
+  let replayOK=true;try{setupReplay(()=>book?.steam)}catch{replayOK=false}
   const dialog=$('#volume');
   const msg=t=>$('#shelf-status').textContent=t;
   const path=name=>'/repos/'+cfg.repo+'/contents/cabinet/'+name+'.json';
@@ -24,22 +24,39 @@ function setupAtlas(){
       const [data,rev]=await read('catalog');
       if(target!==state.config)return;
       if(!data.catalog||data.version!==1)throw Error('图鉴格式无法识别');
-      book=data;sha=rev;msg('豆瓣图鉴已连接 · 修改单独同步至私有仓库');
+      book=data;sha=rev;
+      const pending=readLocal(scoped('atlas-pending'));
+      if(pending&&same(pending.data,book))localStorage.removeItem(scoped('atlas-pending'));
+      rescue();msg('豆瓣图鉴已连接 · 修改单独同步至私有仓库');
     }catch(e){msg(e.status===404?'此仓库未找到豆瓣图鉴':'读取失败，请检查连接后重试')}
     finally{loading=false;if(currentRoute.name==='cabinet')renderHome()}
   }
+  function rescue(){
+    const host=$('#atlas-rescue'),pending=readLocal(scoped('atlas-pending'));
+    host.hidden=!pending;
+    if(!pending)return;
+    host.replaceChildren();
+    const action=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;host.append(b)};
+    host.textContent=pending.sha===sha?'有尚未同步的图鉴修改。':'图鉴版本已变化，保留本机修改供核对。';
+    if(pending.sha===sha)action('重试',async()=>{if(await save(pending.data)){dialog.close();renderHome()}});
+    action('导出本机稿',()=>download('图鉴本机修改.json',JSON.stringify(pending.data),'application/json'));
+    action('放弃本机稿',()=>{if(confirm('确认放弃未提交的图鉴修改？')){localStorage.removeItem(scoped('atlas-pending'));rescue()}});
+  }
   async function save(next){
     if(busy||!book||cfg!==state.config)return false;
-    busy=true;msg('正在保存…');
+    busy=true;$('#cancel-atlas').hidden=false;msg('正在保存…');
     try{
-      await verifyPrivate();
-      if(cfg!==state.config)throw Error();
+      const prev=readLocal(scoped('atlas-pending'));
+      if(prev&&(!same(prev.data,next)||prev.sha!==sha))throw Error('请先处理上一次保存的图鉴草稿');
+      localStorage.setItem(scoped('atlas-pending'),JSON.stringify({sha,data:next}));
+      rescue();await verifyPrivate();
+      if(cfg!==state.config)throw Error('配置已切换');
       const data=await ghApi(path('catalog'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'拾光集：更新私人图鉴',branch:cfg.branch,sha,content:utf8ToBase64(JSON.stringify(next))})});
-      sha=data.content.sha;book=next;msg('图鉴已同步');return true;
+      sha=data.content.sha;book=next;localStorage.removeItem(scoped('atlas-pending'));rescue();msg('图鉴已同步');return true;
     }catch(e){
-      const t=e.status===409?'另一设备已修改，请刷新图鉴后重试':'图鉴保存失败，请检查网络与仓库权限';
+      const t=e.status===409?'另一设备已修改，请刷新图鉴后重试':'图鉴保存失败 · '+e.message;
       msg(t);$('#volume-error').textContent=t;return false;
-    }finally{busy=false}
+    }finally{busy=false;$('#cancel-atlas').hidden=true}
   }
   function pack(i){
     if(!packs.has(i)){
@@ -136,7 +153,8 @@ function setupAtlas(){
       download('豆瓣图鉴与年度回顾.json',JSON.stringify({...snapshot,art}),'application/json');
     }catch{toast('封面未全部读到，请重试')}
   };
-  $('#reload-atlas').onclick=()=>{packs.clear();load()};
+  $('#reload-atlas').onclick=()=>{if(!busy){packs.clear();load()}};
+  $('#cancel-atlas').onclick=()=>{cancelled++;for(const c of requests)c.abort()};
   $('#v-close').onclick=()=>dialog.close();
   window.addEventListener('hashchange',()=>dialog.close());
   for(const id of ['sortby','rated','marked'])$('#'+id).onchange=renderHome;
@@ -145,7 +163,7 @@ function setupAtlas(){
       book=null;cfg=state.config;packs=new Map();$('#report').value='';$('#marked').value='';load();
     }
     musicButton.hidden=!book;
-    $('#steam-open').hidden=!book?.steam;
+    $('#steam-open').hidden=!book?.steam||!replayOK;
     const all=available('cabinet').map(local=>({local,category:local.catalog?.drawer,row:[local.title,local.catalog?.stars?.length,local.date,'',Object.values(local.catalog||{}).join(' '),null,[local.text,...(local.tags||[])].join(' ')]}));
     for(const [group,category] of Object.entries(kinds)){
       book?.catalog[group]?.forEach((row,index)=>all.push({group,index,row,category}));

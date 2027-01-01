@@ -7,15 +7,15 @@
 
 /* ---------------- 常量与状态 ---------------- */
 
-const LS_STATE = 'shiguang_v1';
+
 const LS_LOCK = 'shiguang_lock';
-const FILE_MAIN = 'entries.json';
+
 const APP_NAME = '拾光集';
 
 const state = {
   entries: [],
   config: { repo: '', token: '', branch: 'main' },
-  sha: null,        // entries.json 在仓库中的 sha
+  versions:{}, pending:{}, comments:[], issue:null,
   dirty: false,
   lastSync: null,
   syncError: false,
@@ -127,241 +127,8 @@ const idb = {
 /* 本地图片 blob 的存储键 */
 const localKey = (imgId) => `l:${imgId}`;
 /* 远程图片缓存键 */
-const cacheKey = (path) => `c:${path}`;
+const cacheKey = path =>scoped('media:'+path);
 
-/* ---------------- 状态持久化 ---------------- */
-
-function persist() {
-  localStorage.setItem(LS_STATE, JSON.stringify({
-    entries: state.entries,
-    config: state.config,
-    sha: state.sha, base:state.base,
-    dirty: state.dirty,
-    lastSync: state.lastSync,
-  }));
-}
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem(LS_STATE);
-    if (!raw) return;
-    const s = JSON.parse(raw);
-    if (Array.isArray(s.entries)) state.entries = s.entries;
-    if (s.config) state.config = { repo: '', token: '', branch: 'main', ...s.config };
-    if (typeof s.sha === 'string' || s.sha === null) state.sha = s.sha;
-    state.dirty = !!s.dirty;
-    state.base = s.base || (state.sha && !state.dirty ? revisions(state.entries) : null);
-    state.lastSync = s.lastSync || null;
-  } catch { /* 损坏则重新开始 */ }
-}
-
-/* ---------------- GitHub API ---------------- */
-
-function ghHeaders() {
-  return {
-    'Accept': 'application/vnd.github+json',
-    'Authorization': `Bearer ${state.config.token}`,
-    'X-GitHub-Api-Version': '2022-11-28',
-  };
-}
-
-async function ghApi(path, opts = {}) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    ...opts,
-    headers: { ...ghHeaders(), ...(opts.headers || {}) },
-  });
-  if (res.status === 404 && opts.notFoundOk) return null;
-  if (!res.ok) {
-    let msg = `GitHub 返回 ${res.status}`;
-    try {
-      const j = await res.json();
-      if (j.message) msg = j.message;
-    } catch { /* ignore */ }
-    const err = new Error(msg);
-    err.status = res.status;
-    throw err;
-  }
-  const ct = res.headers.get('content-type') || '';
-  return ct.includes('json') ? res.json() : res;
-}
-
-function hasConfig() {
-  return !!(state.config.repo && state.config.token);
-}
-
-/* ---------------- 同步引擎 ---------------- */
-
-function updateBadge() {
-  const dot = $('#sync-dot');
-  const text = $('#sync-text');
-  dot.className = 'sync-dot';
-  $('#sync-badge').title=hasConfig()?'点击同步到私有仓库':'仅保存在当前浏览器，点击设置云端存档';
-  if (!hasConfig()) {
-    text.textContent = '本地模式';
-  } else if (state.syncError) {
-    dot.classList.add('error');
-    text.textContent = '同步失败 · 点我重试';
-  } else if (state.dirty) {
-    dot.classList.add('dirty');
-    text.textContent = '待同步';
-  } else {
-    dot.classList.add('ok');
-    text.textContent = state.lastSync
-      ? `已同步 ${new Date(state.lastSync).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`
-      : '已连接';
-  }
-}
-
-/** 拉取远端 entries.json 并与本地合并（本地较新的条目保留） */
-async function pullRemote() {
-  const cfg = state.config;
-  const previousSha=state.sha;
-  const data = await ghApi(`/repos/${cfg.repo}/contents/${FILE_MAIN}?ref=${encodeURIComponent(cfg.branch)}`, { notFoundOk: true });
-  if (!data) return false; // 远端还没有文件
-  if (state.dirty || cfg !== state.config || previousSha!==state.sha) return false;
-  const remote = JSON.parse(base64ToUtf8(data.content));
-  if (!Array.isArray(remote.entries)) throw Error('云端档案格式异常');
-  state.sha = data.sha;
-  state.entries = remote.entries;
-  state.base = revisions(state.entries);
-  state.lastSync = Date.now();
-  persist();
-  return true;
-}
-
-/** 把本地 entries 推到仓库（含未上传的本地图片） */
-function revisions(entries){
-  return Object.fromEntries(entries.map(e=>[e.id,e.updatedAt||e.createdAt||0]));
-}
-// 两端都改过的条目保留副本。没有基准的旧设备保留两边的记录。
-function reconcile(local,remote,base){
-  const out=new Map(remote.map(e=>[e.id,e]));
-  const left=new Map(local.map(e=>[e.id,e]));
-  const l=revisions(local), r=revisions(remote);
-  for(const id of new Set([...out.keys(),...left.keys()])){
-    if(base && l[id]===base[id]) continue;
-    const entry=left.get(id);
-    if(base && r[id]===base[id]){
-      if(entry) out.set(id,entry); else out.delete(id);
-    }else if(entry && !out.has(id)) out.set(id,entry);
-    else if(entry && JSON.stringify(entry)!==JSON.stringify(out.get(id))){
-      const copy={...entry,id:uid(),title:(entry.title||'未命名')+'（本机副本）'};
-      out.set(copy.id,copy);
-    }
-  }
-  return [...out.values()];
-}
-async function verifyPrivate(){
-  const info=await ghApi('/repos/'+state.config.repo);
-  if(info.private!==true) throw Error('仅支持私有仓库，请检查存档设置');
-}
-async function pushEntries() {
-  const cfg = state.config;
-  await verifyPrivate();
-  if(cfg!==state.config) throw Error("配置已更改");
-
-  // 1) 上传所有 local 状态的图片
-  for (const entry of state.entries) {
-    for (const img of entry.images || []) {
-      if (img.status !== 'local') continue;
-      const blob = await idb.get(localKey(img.id));
-      if (!blob) throw Error('缺少媒体文件，已暂停同步');
-      const ext=img.mime==="video/mp4"?"mp4":img.mime==="video/webm"?"webm":"jpg";
-      const path = `media/${entry.id}/${img.id}.${ext}`;
-      const res = await ghApi(`/repos/${cfg.repo}/contents/${path}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: `${APP_NAME}: 添加媒体 ${img.name || ''}`,
-          content: await blobToBase64(blob),
-          branch: cfg.branch,
-        }),
-        notFoundOk: false,
-      });
-      img.status = 'remote';
-      img.path = path;
-      img.sha = res.content.sha;
-      // 本地 blob 转为缓存
-      await idb.set(cacheKey(path), blob);
-      persist();
-    }
-  }
-
-  let entries=state.entries, sha=state.sha;
-  const snapshot=JSON.stringify(entries);
-  const send=()=>putMainFile(JSON.stringify({app:'shiguang',version:1,savedAt:Date.now(),entries}),sha);
-  let result;
-  try { result=await send(); }
-  catch(e){
-    if(![409,422].includes(e.status)) throw e;
-    const cur=await ghApi(`/repos/${cfg.repo}/contents/${FILE_MAIN}?ref=${encodeURIComponent(cfg.branch)}`);
-    const remote=JSON.parse(base64ToUtf8(cur.content));
-    if(!Array.isArray(remote.entries)||snapshot!==JSON.stringify(state.entries)) throw e;
-    entries=reconcile(state.entries,remote.entries,state.base);
-    sha=cur.sha;
-    result=await send();
-  }
-  if(cfg!==state.config || snapshot!==JSON.stringify(state.entries)) throw Error('存档已变化，请重试');
-  state.entries=entries;
-  state.sha=result.content.sha;
-  state.base=revisions(entries);
-  state.dirty = false;
-  state.syncError = false;
-  state.lastSync = Date.now();
-  persist();
-}
-
-async function putMainFile(payload, sha) {
-  const body = {
-    message: `${APP_NAME}: 更新回忆`,
-    content: utf8ToBase64(payload),
-    branch: state.config.branch,
-  };
-  if (sha) body.sha = sha;
-  return ghApi(`/repos/${state.config.repo}/contents/${FILE_MAIN}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
-/** 保存单条回忆并同步 */
-async function saveAndSync(reason) {
-  state.dirty = true;
-  persist();
-  updateBadge();
-  if (!hasConfig()) { toast('已保存在本机（配置 GitHub 后自动云端存档）'); return; }
-  try {
-    await pushEntries();
-    toast(reason || '已收好，并同步到云端');
-  } catch (e) {
-    state.syncError = true;
-    persist();
-    updateBadge();
-    toast('云端同步失败，内容已安全保存在本机，稍后可重试');
-  }
-  updateBadge();
-}
-
-/** 启动 / 手动重试时走这里 */
-async function syncNow(showToast) {
-  if (!hasConfig()) { updateBadge(); return; }
-  try {
-    if (state.dirty) {
-      await pushEntries();
-    } else {
-      await pullRemote();
-    }
-    state.syncError = false;
-    if (showToast) toast('同步完成');
-  } catch (e) {
-    state.syncError = true;
-    if (showToast) toast(`同步失败：${e.message}`);
-  }
-  persist();
-  updateBadge();
-  if(currentRoute.name!=='write') renderCurrentRoute();
-}
 
 /* ---------------- 图片处理 ---------------- */
 
@@ -397,20 +164,32 @@ function revokeURLs() {
   objectURLs.clear();
 }
 
-async function resolveImageURL(img) {
+const mediaQueue=[];
+let mediaWorkers=0;
+function drainMedia(){
+  while(mediaWorkers<4&&mediaQueue.length){
+    const {img,ok,fail,anchor}=mediaQueue.shift();
+    if(anchor&&!anchor.isConnected&&anchor.dataset.mounted){ok('');continue}
+    mediaWorkers++;
+    readMedia(img).then(ok,fail).finally(()=>{mediaWorkers--;drainMedia()});
+  }
+}
+function resolveImageURL(img,anchor=null){
+  return new Promise((ok,fail)=>{mediaQueue.push({img,anchor,ok,fail});drainMedia()});
+}
+async function readMedia(img) {
   if (img.status === 'local' || img.status === 'error-local') {
     const blob = await idb.get(localKey(img.id));
     return blob ? trackURL(URL.createObjectURL(blob)) : '';
   }
-  const key = cacheKey(img.path);
+  const key = cacheKey(img.path)+':'+(img.sha||'');
   let blob = await idb.get(key);
+  if(!blob&&img.sha&&state.baseline&&state.versions['v2/schema.json']){
+    const cached=await idb.get('c:'+img.path);
+    if(cached&&await mediaHash(cached)===img.sha){blob=cached;await idb.set(key,blob)}
+  }
   if (!blob) {
-    const res = await fetch(
-      `https://api.github.com/repos/${state.config.repo}/contents/${img.path}?ref=${encodeURIComponent(state.config.branch)}`,
-      { headers: { ...ghHeaders(), 'Accept': 'application/vnd.github.raw' } }
-    );
-    if (!res.ok) return '';
-    blob = await res.blob();
+    blob=await ghApi(contents(img.path),{rawBlob:true,headers:{Accept:'application/vnd.github.raw+json'},timeout:90000});
     if(isFilm(img)) blob=blob.slice(0,blob.size,img.mime);
     await idb.set(key, blob);
   }
@@ -521,12 +300,12 @@ function renderHome() {
   const list = $('#timeline');
   list.innerHTML = '';
 
-  $('#issue').hidden=currentRoute.name!=='press'||(!!q&&!$('#issue').textContent.toLowerCase().includes(q));
+  $('#issue').hidden=currentRoute.name!=='press'||!state.issue;
   const cabinet=currentRoute.name==='cabinet';
   $('#drawers').hidden=!cabinet;
   if(cabinet) for(const btn of document.querySelectorAll('#drawers button'))btn.setAttribute('aria-pressed',btn.textContent===selectedDrawer);
   $('#atlas').hidden=!cabinet;
-  if(cabinet){drawAtlas(q);return}
+  if(cabinet){refreshTea();if(drawAtlas){try{drawAtlas(q)}catch(e){$('#shelf-status').textContent='图鉴暂不可用，请刷新重试'}}else $('#shelf-status').textContent='收藏柜模块未加载，请刷新页面';return}
   const matched = available(currentRoute.name).filter(e=>!cabinet||selectedDrawer==='全部'||e.catalog?.drawer===selectedDrawer).filter(e => !q || !sealed(e))
     .filter(e => !q || Object.values(e.catalog||{}).join(' ').toLowerCase().includes(q) || (e.author||'').toLowerCase().includes(q) ||
       (e.date||'').includes(q) || (e.mood||'').toLowerCase().includes(q) ||
@@ -593,8 +372,8 @@ function renderHome() {
       if(film) a.querySelector('.entry-title').prepend('▷　'+sizeMiB(film.size)+'　');
       (e.images || []).filter(i=>!isFilm(i)).slice(0, currentRoute.name==='album' ? Infinity : 3).forEach(async img => {
         try {
-          const url = await resolveImageURL(img);
-          if (!url) return;
+          const url = await resolveImageURL(img,thumbs);
+          if (!url||!thumbs.isConnected) return;
           const im = document.createElement('img');
           im.src = url;
           im.alt = esc(img.name || '配图');
@@ -604,13 +383,14 @@ function renderHome() {
         } catch { /* 单张失败不影响列表 */ }
       });
     }
-    list.appendChild(g);
+    list.appendChild(g);g.querySelectorAll('.entry-thumbs').forEach(box=>box.dataset.mounted='1');
   }
+  refreshTea();
 }
 
 /* ---------------- 写作 / 编辑 ---------------- */
 
-let editingId = null;
+let editingId = null,editStart=null;
 let draftImages = []; // {id, name, status, path?, sha?}
 
 async function renderWrite(id) {
@@ -632,6 +412,7 @@ async function renderWrite(id) {
   if (entry) {
     draftImages = (entry.images || []).map(i => ({ ...i }));
   }
+  editStart=entry?JSON.stringify(entry):null;
   restoreDraft(entry);
   renderImageList();
 }
@@ -683,6 +464,8 @@ async function onImagesPicked(files) {
 }
 
 async function onSaveClick() {
+  if(working)return toast('同步中，请稍后保存');
+  if(cacheVersion!==localStorage.getItem(scoped('data')))return toast('其他标签页已更新，草稿已保留，请刷新后核对');
   const btn = $('#write-save');
   const title = $('#write-title').value.trim();
   const text = $('#write-text').value.trim();
@@ -710,6 +493,10 @@ async function onSaveClick() {
   let entry;
   if (editingId) {
     entry = state.entries.find(e => e.id === editingId);
+    if(!entry||JSON.stringify(entry)!==editStart){
+      btn.disabled=false;btn.querySelector('span').textContent='重新保存';
+      return toast('编辑期间版本发生变化，草稿已保留，请刷新后核对');
+    }
     Object.assign(entry, {
       title, text, tags, kind, unlock, author, catalog,
       date: $('#write-date').value || localDateStr(),
@@ -730,10 +517,12 @@ async function onSaveClick() {
     state.entries.unshift(entry);
   }
 
+  editStart=JSON.stringify(entry);
   const key=draftKey();
   const active=location.hash;
   const original=localStorage.getItem(key);
-  await saveAndSync(editingId ? '已更新，并同步到云端' : undefined);
+  queueItem('entries',entry);
+  await saveAndSync(editingId?'已同步修改':undefined);
 
   const changed=original!==localStorage.getItem(key);
   if(!changed) localStorage.removeItem(key);
@@ -747,7 +536,10 @@ async function onSaveClick() {
 async function onDeleteClick() {
   const ok = await showConfirm('删除这段回忆？', '照片和视频文件会保留在仓库里不占正文位置，但这条文字记录删除后只能从「历史版本」找回。');
   if (!ok) return;
-  state.entries = state.entries.filter(e => e.id !== editingId);
+  if(working)return toast('请等同步完成');
+  const item=state.entries.find(x=>x.id===editingId);
+  if(!item||JSON.stringify(item)!==editStart)return toast('编辑期间记录已变化，请刷新核对');
+  queueItem('entries',item,true);
   localStorage.removeItem(draftKey());
   await saveAndSync('已删除');
   location.hash = '#/home';
@@ -789,6 +581,10 @@ async function renderEntry(id) {
       </a>
     </div>`;
 
+  if(entry.kind==='press'){
+    const el=document.createElement('div');el.className='tea';reader.append(el);
+    refreshTea({id:entry.id,el});
+  }
   const box = reader.querySelector('.reader-images');
   for(const item of (entry.images||[]).filter(isFilm)) filmPlayer(item,box);
   for (const img of entry.images || []) {
@@ -819,113 +615,84 @@ function renderSettings() {
   $('#btn-lock-off').classList.toggle('hidden', !localStorage.getItem(LS_LOCK));
 }
 
-async function onConfigSave() {
-  const repo = $('#cfg-repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '');
-  const token = $('#cfg-token').value.trim();
-  const branch = $('#cfg-branch').value.trim() || 'main';
-  const status = $('#cfg-status');
-
-  if (!repo || !token) { status.textContent = '仓库和令牌都要填'; status.className = 'cfg-status err'; return; }
-  if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) { status.textContent = '仓库格式应为 用户名/仓库名'; status.className = 'cfg-status err'; return; }
-
-  status.textContent = '正在测试连接…'; status.className = 'cfg-status';
-  const old = state.config;
-  const previous=structuredClone(state);
-  state.config = { repo, token, branch };
-  try {
-    await verifyPrivate();
-    // 连接 OK，尝试把本地内容推上去（有远端则以远端为准合并）
-    state.sha = null;
-    const remote = await ghApi(`/repos/${repo}/contents/${FILE_MAIN}?ref=${encodeURIComponent(branch)}`, { notFoundOk: true });
-    if (remote && !state.dirty && state.entries.length === 0) {
-      const parsed = JSON.parse(base64ToUtf8(remote.content));
-      state.entries = parsed.entries || [];
-      state.base=revisions(state.entries);
-      state.sha = remote.sha;
-      state.lastSync = Date.now();
-    } else if (remote) {
-      // 两边都有内容：按 updatedAt 合并
-      const incoming=JSON.parse(base64ToUtf8(remote.content)).entries;
-      if(!Array.isArray(incoming)) throw Error('云端档案格式异常');
-      state.entries=reconcile(state.entries,incoming,old.repo===repo && old.branch===branch?state.base:null);
-      state.base=revisions(incoming);
-      state.sha = remote.sha;
-      state.dirty = true;
-      await pushEntries();
-    } else if (!remote) {
-      state.dirty = true;
-      await pushEntries();
+async function onConfigSave(){
+  if(working||requests.size)return toast('请等当前请求完成再切换');
+  const repo=$('#cfg-repo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\/+$/,'');
+  const token=$('#cfg-token').value.trim(),branch=$('#cfg-branch').value.trim()||'main';
+  const cfg={repo,token,branch},old=state.config,el=$('#cfg-status');
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token||!branch||branch.includes('..'))return toast('请检查仓库、分支和令牌');
+  if(scope(cfg)!==scope()&&state.dirty&&hasConfig())return toast('请先同步或备份处理待提交内容');
+  working=true;el.textContent='正在核对私有仓库…';
+  try{
+    const c=new AbortController(),timer=setTimeout(()=>c.abort(),18000);
+    try{
+      const get=async suffix=>{
+        const r=await fetch('https://api.github.com/repos/'+repo+suffix,{signal:c.signal,cache:'no-store',headers:{Authorization:'Bearer '+token}});
+        if(!r.ok)throw Error('连接失败 '+r.status+'，请核对私仓、令牌及 V2 存档');return r.json();
+      };
+      if(!(await get('')).private)throw Error('只允许私有仓库');
+      const schema=JSON.parse(base64ToUtf8((await get('/contents/v2/schema.json?ref='+encodeURIComponent(branch))).content));
+      if(schema.app!=='shiguang'||schema.version!==2)throw Error('目标不是 V2 存档');
+    }finally{clearTimeout(timer)}
+    if(!old.repo&&state.dirty){
+      if(!confirm('把本机待同步的记录带到此私仓？其他仓库数据不会自动转移。'))return;
+      const key='sg2:'+scope(cfg)+':data',dest=readLocal(key,{entries:[],comments:[],pending:{}});dest.pending??={};
+      for(const [p,v] of Object.entries(state.pending)){
+        if(dest.pending[p])throw Error('目标缓存中有相同 ID 的草稿，请先导出备份');
+        dest.pending[p]=v;dest[v.type]??=[];dest[v.type].push(v.value);
+      }
+      localStorage.setItem(key,JSON.stringify(dest));
     }
-    persist();
-    status.textContent = '连接成功，已同步';
-    status.className = 'cfg-status ok';
-    toast('云端存档已就绪');
-    updateBadge();
-  } catch (e) {
-    Object.assign(state,previous); persist();
-    status.textContent = `连接失败：${e.message}`;
-    status.className = 'cfg-status err';
-  }
+    localStorage.setItem('sg2:config',JSON.stringify(cfg));location.reload();
+  }catch(e){el.textContent=e.message;el.className='cfg-status err'}finally{working=false}
+}
+function onConfigClear(){
+  if(working||requests.size)return toast('请等当前操作完成');
+  if(!confirm('解除本机连接？此仓库缓存和待同步内容将分开保留，重新连接后可见。'))return;
+  localStorage.setItem('sg2:config',JSON.stringify({repo:'',branch:'main',token:''}));location.reload();
+}
+async function openHistory(){
+  const el=$('#history-list');el.textContent='正在查询历史…';openModal('#history-modal');
+  if(!hasConfig()){el.textContent='请先连接私有仓库';return}
+  const cfg=state.config;
+  try{
+    const commits=await ghApi(baseURL()+'/commits?sha='+encodeURIComponent(cfg.branch)+'&path=v2&per_page=30');
+    el.textContent='选择提交查看变更。恢复会新增副本，不覆盖其他记录。旧版历史保留在原仓库中。';
+    for(const c of commits){
+      const btn=document.createElement('button'),row=document.createElement('div');
+      btn.className='btn btn-ghost';btn.textContent=new Date(c.commit.committer.date).toLocaleString()+' · '+c.commit.message.split('\n')[0].slice(0,36);
+      el.append(btn,row);
+      btn.onclick=async()=>{
+        try{
+          ensureConfig(cfg);const detail=await ghApi(baseURL()+'/commits/'+c.sha);
+          row.replaceChildren();
+          for(const f of detail.files){
+            const m=f.filename.match(/^v2\/(entries|comments)\/([\w-]+)\.json$/);if(!m)continue;
+            const b=document.createElement('button');b.className='btn btn-ghost';b.textContent=(m[1]==='entries'?'记录 ':'留言 ')+m[2];
+            row.append(b);
+            b.onclick=async()=>{
+              try{
+                if(working)return toast('请等同步完成');
+                let d=await ghApi(contents(f.filename,c.sha),{notFoundOk:true});
+                let x=d&&JSON.parse(base64ToUtf8(d.content));
+                if(!x||x.deleted){
+                  d=await ghApi(contents(f.filename,c.parents[0].sha));x=JSON.parse(base64ToUtf8(d.content));
+                }
+                if(x.deleted||sealed(x))return toast('此版本不可恢复或仍在封存中');
+                validate(m[1],x,m[2]);
+                if(!confirm('将此版本恢复为新副本？\n'+preview(x)))return;
+                queueItem(m[1],{...x,id:uid(),updatedAt:Date.now()});
+                await saveAndSync('已恢复副本');closeAllModals();
+              }catch(e){toast(e.message)}
+            };
+          }
+          if(!row.childNodes.length)row.textContent='此提交不包含普通条目';
+        }catch(e){toast(e.message)}
+      }
+    }
+  }catch(e){el.textContent=e.message}
 }
 
-function onConfigClear() {
-  state.config = { repo: '', token: '', branch: 'main' };
-  state.sha = null; state.base=null;
-  state.dirty = state.entries.length > 0;
-  persist();
-  renderSettings();
-  updateBadge();
-  toast('已清除云端配置，内容仍保留在本机');
-}
-
-/* ---------------- 历史版本 ---------------- */
-
-async function openHistory() {
-  const listEl = $('#history-list');
-  listEl.innerHTML = '<p class="section-desc">正在读取…</p>';
-  openModal('#history-modal');
-  if (!hasConfig()) {
-    listEl.innerHTML = '<p class="section-desc">先配置 GitHub 云端存档，才能查看历史版本。</p>';
-    return;
-  }
-  try {
-    const commits = await ghApi(`/repos/${state.config.repo}/commits?path=${FILE_MAIN}&per_page=30`);
-    if (!commits.length) {
-      listEl.innerHTML = '<p class="section-desc">还没有历史版本。</p>';
-      return;
-    }
-    listEl.innerHTML = '';
-    for (const c of commits) {
-      const row = document.createElement('div');
-      row.className = 'history-item';
-      const d = new Date(c.commit.committer.date);
-      row.innerHTML = `
-        <div class="h-info">
-          <div class="h-msg">${esc(c.commit.message.split('\n')[0])}</div>
-          <div class="h-time">${d.toLocaleString('zh-CN')}</div>
-        </div>
-        <button class="btn btn-ghost">恢复此版本</button>`;
-      row.querySelector('button').addEventListener('click', async () => {
-        const ok = await showConfirm('恢复这个版本？', '当前的全部回忆会被替换为这个版本的内容（当前版本也会进入历史，可再次恢复）。');
-        if (!ok) return;
-        try {
-          const data = await ghApi(`/repos/${state.config.repo}/contents/${FILE_MAIN}?ref=${c.sha}`);
-          const parsed = JSON.parse(base64ToUtf8(data.content));
-          state.entries = parsed.entries || [];
-          state.dirty = true;
-          await saveAndSync('已恢复该版本');
-          closeAllModals();
-          renderCurrentRoute();
-        } catch (e) {
-          toast(`恢复失败：${e.message}`);
-        }
-      });
-      listEl.appendChild(row);
-    }
-  } catch (e) {
-    listEl.innerHTML = `<p class="section-desc">读取失败：${esc(e.message)}</p>`;
-  }
-}
 
 /* ---------------- 备份：导出 / 导入 ---------------- */
 
@@ -942,7 +709,7 @@ async function exportAll() {
   const payload = {
     app: 'shiguang', kind: 'full-backup', version: 1,
     exportedAt: new Date().toISOString(),
-    entries: state.entries,
+    entries:state.entries,comments:state.comments,issue:state.issue,
     media,
   };
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
@@ -956,11 +723,16 @@ async function exportAll() {
 async function importAll(file) {
   try {
     const data = JSON.parse(await file.text());
-    if (data.app !== 'shiguang' || !Array.isArray(data.entries)) throw new Error('不是有效的拾光集备份文件');
+    if(working)return toast('请等同步完成');
+    if(data.kind!=='full-backup')throw Error('请选择本网站导出的完整记录备份');
+    if(data.app!=='shiguang'||!Array.isArray(data.entries))throw Error('备份格式错误');
+    for(const [type,items] of [['entries',data.entries],['comments',data.comments||[]]]){
+      if(new Set(items.map(x=>x.id)).size!==items.length)throw Error('备份有重复 ID');
+      for(const item of items)validate(type,item,item.id);
+    }
     const ok = await showConfirm('导入备份？', `备份包含 ${data.entries.length} 段回忆，将与现有内容合并（同 id 的以备份为准）。`);
     if (!ok) return;
-    const map = new Map(state.entries.map(e => [e.id, e]));
-    for (const e of data.entries) map.set(e.id, e);
+    const map = new Map(data.entries.map(e => [e.id,e]));
     for (const m of data.media || []) {
       const bin = atob(m.data);
       const bytes = new Uint8Array(bin.length);
@@ -969,14 +741,16 @@ async function importAll(file) {
       if(!image) throw Error('照片索引不完整');
       const blob=new Blob([bytes],{type:isFilm(image)?image.mime:'image/jpeg'});
       if(image.path && hasConfig() && state.entries.some(e=>e.images?.some(img=>img.path===image.path))) {
-        await idb.set(cacheKey(image.path),blob);
+        await idb.set(cacheKey(image.path)+':'+(image.sha||''),blob);
       } else {
         image.status='local';
         if(image.path) {image.id=uid();delete image.path;delete image.sha;}
         await idb.set(localKey(image.id),blob);
       }
     }
-    state.entries=[...map.values()];
+    if(!state.issue&&data.issue&&Array.isArray(data.issue.paragraphs))state.issue=data.issue;
+    for(const item of data.entries)queueItem('entries',item);
+    for(const item of data.comments||[])queueItem('comments',item,!!item.deleted);
     await saveAndSync('备份导入完成');
     renderCurrentRoute();
   } catch (e) {
@@ -995,16 +769,15 @@ async function setLock() {
   toast('访问密码已设置');
 }
 
-function checkLockOnBoot() {
+function checkLockOnBoot(start) {
   const hash = localStorage.getItem(LS_LOCK);
-  if (!hash) return;
-  $('#page').classList.add('hidden');
+  if(!hash)return start();
   $('#lock-overlay').classList.remove('hidden');
   const tryUnlock = async () => {
     const v = $('#lock-input').value;
     if (await sha256Hex(v) === hash) {
       $('#lock-overlay').classList.add('hidden');
-      $('#page').classList.remove('hidden');
+      start();
       $('#lock-error').classList.add('hidden');
     } else {
       $('#lock-error').classList.remove('hidden');
@@ -1103,14 +876,21 @@ function bindEvents() {
   });
 }
 
-async function boot() {
-  loadState();
-  bindEvents(); setupStudio();
-  checkLockOnBoot();
-  updateBadge();
-  navigate();
-  // 有配置则后台静默同步一次
-  if (hasConfig() && currentRoute.name!=='write') syncNow(false);
+let refreshTea=()=>{},started=false;
+function boot(){
+  if(started)return;
+  started=true;
+  try{
+    loadState();bindEvents();setupStudio();
+    $('#page').classList.remove('hidden');
+    $('#stop-sync').onclick=()=>{cancelled++;for(const c of requests)c.abort()};
+    $('#retry-sync').onclick=()=>syncNow(true);
+    $('#old-review').onclick=reviewLegacy;
+    $('#old-local').onclick=()=>{const d=readLocal('shiguang_v1',{});if(!d.entries||!d.dirty)return toast('没有旧版待同步记录');if(scope(d.config)!==scope())return toast('请连接原仓库');state.legacyPending=true;reviewLegacy()};
+    renderConflicts();updateBadge();navigate();
+    window.dispatchEvent(new Event('sg-ready'));
+    if(hasConfig()&&currentRoute.name!=='write')syncNow(false);
+  }catch(e){toast('初始化未完成：'+e.message,12000)}
 }
 
 const sections = {
@@ -1192,7 +972,7 @@ function toggleCatalog(){
   $('#write-save span').textContent=yes?'放入收藏柜':'收好这段回忆';
 }
 const fields=['write-title','write-text','write-tags','write-mood','write-date','kind','unlock','byline','drawer','maker','stars','progress','source-url'];
-function draftKey(){return 'sg-draft-'+(editingId||location.hash.split('?')[1]||'diary');}
+function draftKey(){return scoped('sg-draft-'+(editingId||location.hash.split('?')[1]||'diary'));}
 function remember(){
   if(currentRoute.name!=='write') return;
   try {
@@ -1211,8 +991,8 @@ function restoreDraft(entry){
   $('#source-url').value=info.url||'';
   $('#byline').value=entry?.author||'';
   $('#unlock').value=entry?.unlock||'';
-  const draft=JSON.parse(localStorage.getItem(draftKey())||'null');
-  if(draft){
+  let draft=null;try{draft=readLocal(draftKey())}catch{toast('草稿无法读取，已保留原件')}
+  if(draft&&Array.isArray(draft.values)&&Array.isArray(draft.images)){
     fields.forEach((id,i)=>$('#'+id).value=draft.values[i]??'');
     draftImages=draft.images;
   }
@@ -1249,7 +1029,8 @@ function openPhoto(image){
   dialog.showModal();
 }
 function setupStudio(){
-  drawAtlas=setupAtlas();
+  try{drawAtlas=setupAtlas()}catch{drawAtlas=null}
+  try{const tea=setupTea();refreshTea=(args)=>{try{tea(args)}catch(e){toast('茶话会暂不可用：'+e.message)}}}catch{$('#tea-tabs').hidden=true}
   for(const label of ['全部',...categories]){
     const b=document.createElement('button');b.textContent=label;
     b.onclick=()=>{selectedDrawer=label;renderHome()};
@@ -1294,4 +1075,4 @@ function setupStudio(){
   };
 }
 
-boot();
+checkLockOnBoot(boot);

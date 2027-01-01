@@ -6,12 +6,14 @@
 (function () {
   'use strict';
 
+  function init(){
   try {
     if (window.__musicArchiveLoaded) return;
     window.__musicArchiveLoaded = true;
 
     const FILE_PATH = '/contents/cabinet/music-archive.json';
-    const LS_CACHE = 'shiguang_music_archive_cache_v1';
+    const LS_CACHE=scoped('music-cache'),DRAFT=scoped('music-draft');
+    let generation=0;
     const STALE_MS = 15000;
 
     let currentData = null;
@@ -77,9 +79,11 @@
       if (!tracksIn || !tracksIn.length) throw new Error('榜单文件中没有 tracks 列表');
       if (tracksIn.length > 1000) throw new Error('榜单条目不能超过 1000 首');
 
-      const existingByRank = {};
+      const key=t=>JSON.stringify([t.title,t.artist,t.version||''].map(s=>String(s||'').trim().toLowerCase()));
+      const existing=new Map(),incoming=new Map();
+      for(const t of tracksIn){const k=key(t||{});incoming.set(k,(incoming.get(k)||0)+1)}
       if (currentData && Array.isArray(currentData.tracks)) {
-        currentData.tracks.forEach((t) => { existingByRank[Number(t.rank)] = t; });
+        currentData.tracks.forEach((t) => { const k=key(t);existing.set(k,existing.has(k)?null:t); });
       }
 
       const seen = new Set();
@@ -90,16 +94,16 @@
         const artist = String(item.artist == null ? '' : item.artist).trim();
         const plays = Number(item.plays == null ? 0 : item.plays);
         if (!title) throw new Error('第 ' + (i + 1) + ' 首缺少歌名 title');
-        if (!Number.isFinite(rank) || rank <= 0 || seen.has(rank)) throw new Error('名次 rank 无效或重复：' + item.rank);
+        if (!Number.isSafeInteger(rank) || rank <= 0 || seen.has(rank)) throw new Error('名次 rank 无效或重复：' + item.rank);
         seen.add(rank);
-        const prev = existingByRank[rank];
+        const prev=incoming.get(key(item))===1?existing.get(key(item)):null;
         let coverUrl = typeof item.coverUrl === 'string' ? item.coverUrl : '';
-        if (!coverUrl && prev && prev.coverUrl) coverUrl = prev.coverUrl;
-        if (/^javascript:/i.test(coverUrl)) coverUrl = '';
+        if (!Object.hasOwn(item,"coverUrl") && prev && prev.coverUrl) coverUrl = prev.coverUrl;
+        if (coverUrl&&!/^https:\/\//i.test(coverUrl)) coverUrl='';
         let color = typeof item.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(item.color) ? item.color : '';
-        if (!color && prev && prev.color) color = prev.color;
+        if (!Object.hasOwn(item,"color") && prev && prev.color) color = prev.color;
         return {
-          rank: Math.round(rank),
+          ...(typeof item.version==='string'?{version:item.version}:{}),rank,
           title: title,
           artist: artist,
           plays: Number.isFinite(plays) && plays >= 0 ? Math.round(plays) : 0,
@@ -119,6 +123,9 @@
     }
 
     async function loadRemote(force) {
+      if(fetching)return;
+      if(saving||readLocal(DRAFT)){updateCard('本机稿待同步');return}
+      const ticket=generation,origin=appState().config;
       if (!hasCloud()) { updateCard(); return; }
       if (typeof window.verifyPrivate === 'function') {
         try { await window.verifyPrivate(); } catch (e) { updateCard('需私有仓库'); return; }
@@ -126,12 +133,13 @@
       const cfg = appState().config;
       const ck = cfg.repo + '@' + cfg.branch;
       const now = Date.now();
-      if (fetching) return;
+      if(fetching||ticket!==generation||saving)return;
       if (!force && ck === lastConfigKey && now - lastFetch < STALE_MS) return;
       fetching = true;
       updateCard('读取中…');
       try {
         const res = await window.ghApi('/repos/' + cfg.repo + FILE_PATH + '?ref=' + encodeURIComponent(cfg.branch), { cache: 'no-store' });
+        if(ticket!==generation||origin!==appState().config||saving||readLocal(DRAFT))return;
         const data = normalizeData(JSON.parse(fromB64Utf8(res.content)));
         currentData = data;
         fileSha = res.sha;
@@ -153,9 +161,12 @@
 
     async function saveData(next) {
       if (saving) { toastMsg('正在保存中，请稍候'); return false; }
-      saving = true;
+      saving=true;generation++;
       updateCard('正在保存…');
       try {
+        const prior=readLocal(DRAFT);
+        if(prior&&!same(prior.data,next))throw Error('请先处理待同步的本机稿');
+        localStorage.setItem(DRAFT,JSON.stringify({data:next,sha:fileSha}));
         currentData = next;
         if (!hasCloud()) {
           saveCache();
@@ -170,13 +181,20 @@
           branch: cfg.branch,
           content: toB64Utf8(JSON.stringify(next))
         };
+        const remote=await window.ghApi('/repos/'+cfg.repo+FILE_PATH+'?ref='+encodeURIComponent(cfg.branch),{notFoundOk:true});
+        ensureConfig(cfg);
+        if(remote&&same(JSON.parse(fromB64Utf8(remote.content)),next)){
+          fileSha=remote.sha;localStorage.removeItem(DRAFT);saveCache();updateCard('已核对云端');return true;
+        }
+        if((remote?.sha||null)!==fileSha)throw Error('云端已变化，请先导出本机稿，再刷新核对');
         if (fileSha) bodyObj.sha = fileSha;
         const res = await window.ghApi('/repos/' + cfg.repo + FILE_PATH, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(bodyObj)
         });
-        fileSha = (res.content && res.content.sha) || fileSha;
+        ensureConfig(cfg);
+        fileSha=res.content.sha;localStorage.removeItem(DRAFT);
         lastFetch = Date.now();
         lastConfigKey = cfg.repo + '@' + cfg.branch;
         saveCache();
@@ -184,12 +202,11 @@
         updateCard('已同步私有仓库');
         return true;
       } catch (e) {
-        saveCache();
-        toastMsg('云端保存失败：' + (e && e.message ? e.message : '请检查网络') + '（已保留在本机缓存）', 5000);
+        toastMsg('云端保存失败：' + (e && e.message ? e.message : '请检查网络') + (readLocal(DRAFT)?'（待同步稿已保留）':'（请保留原文件）'), 5000);
         updateCard('同步失败，已存本机');
         return false;
       } finally {
-        saving = false;
+        saving = false;updateCard();
       }
     }
 
@@ -263,10 +280,10 @@
         '#ma-dialog .ma-song{font-size:15px;font-weight:600;line-height:1.45;color:#fff5e8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '#ma-dialog .ma-artist{font-size:12.5px;color:#c9bbd2;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '#ma-dialog .ma-plays{flex-shrink:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:#ffe0ae;white-space:nowrap;background:rgba(255,216,161,.1);border:1px solid rgba(255,216,161,.28);border-radius:999px;padding:6px 10px}',
-        '#ma-dialog .ma-row:nth-child(-n+3){background:linear-gradient(90deg,rgba(245,153,44,.08),transparent 55%)}',
-        '#ma-dialog .ma-row:nth-child(1) .ma-rank{color:#b56a00}',
-        '#ma-dialog .ma-row:nth-child(2) .ma-rank{color:#71808c}',
-        '#ma-dialog .ma-row:nth-child(3) .ma-rank{color:#9b684b}',
+        '#ma-dialog .ma-row.podium-row{background:linear-gradient(90deg,rgba(245,153,44,.08),transparent 55%)}',
+        '#ma-dialog .ma-row.place-1 .ma-rank{color:#b56a00}',
+        '#ma-dialog .ma-row.place-2 .ma-rank{color:#71808c}',
+        '#ma-dialog .ma-row.place-3 .ma-rank{color:#9b684b}',
         '#ma-dialog .ma-empty{text-align:center;color:#6f6656;padding:40px 0;font-size:14px}',
         '@media (max-width:640px){#music-archive-section{padding:14px}#ma-dialog .ma-head{padding:12px 14px 10px}#ma-dialog .ma-tools{padding:8px 12px}#ma-dialog .ma-list{padding:6px 6px 18px}#ma-dialog .ma-row{gap:8px;padding:8px 5px}#ma-dialog .ma-cover{width:46px;height:46px}#ma-dialog .ma-song{font-size:14px}#ma-dialog .ma-plays{font-size:11px;padding:4px 6px}#ma-dialog .ma-rank{width:28px;font-size:12px}}'
       ].join('\n');
@@ -288,13 +305,18 @@
           '<div class="ma-actions">' +
           '<button type="button" class="ma-primary" data-ma="open">查看 Top 100</button>' +
           '<button type="button" data-ma="import">导入 / 更新</button>' +
-          '<button type="button" data-ma="export">导出备份</button>' +
+          '<button type="button" data-ma="export">导出备份</button><button hidden data-ma="retry">重试</button><button hidden data-ma="reset">放弃本机稿</button><button hidden data-ma="stop">取消同步</button>' +
           '</div>';
         yearbook.insertAdjacentElement('afterend', cardEl);
         cardEl.addEventListener('click', (e) => {
           const btn = e.target.closest('button[data-ma]');
           if (!btn) return;
           const act = btn.getAttribute('data-ma');
+          if(act==='retry')saveData(readLocal(DRAFT).data);
+          if(act==='stop'){cancelled++;for(const c of requests)c.abort()}
+          if(act==='reset'&&confirm('请先导出本机稿。确定放弃修改并重新读取云端？')){
+            localStorage.removeItem(DRAFT);currentData=null;fileSha=null;loadCache();loadRemote(true);renderDialogList();updateCard();
+          }
           if (act === 'open') openDialog();
           else if (act === 'import') triggerImport();
           else if (act === 'export') {
@@ -307,6 +329,13 @@
     }
 
     function updateCard(msgOverride) {
+      const pending=readLocal(DRAFT);
+      if(cardEl){
+        cardEl.querySelector('[data-ma=retry]').hidden=!pending||saving;
+        cardEl.querySelector('[data-ma=reset]').hidden=!pending||saving;
+        cardEl.querySelector('[data-ma=stop]').hidden=!saving;
+      }
+      if(pending&&!saving)msgOverride='本机稿待同步，请重试或导出';
       const s = cardEl && cardEl.querySelector('#ma-card-status');
       if (!s) return;
       if (msgOverride) { s.textContent = msgOverride; return; }
@@ -354,7 +383,7 @@
       updateCard();
       renderDialogList();
       if (!dialogEl.open) dialogEl.showModal();
-      if (hasCloud()) loadRemote(false);
+      if (currentRouteIsCabinet()&&hasCloud()) loadRemote(false);
     }
 
     function renderDialogList() {
@@ -389,7 +418,7 @@
       const frag = document.createDocumentFragment();
       rows.forEach((t) => {
         const row = document.createElement('div');
-        row.className = 'ma-row';
+        row.className='ma-row'+(t.rank<=3?' podium-row place-'+t.rank:'');
 
         const rk = document.createElement('div');
         rk.className = 'ma-rank' + (t.rank <= 3 ? ' top' : '');
@@ -458,6 +487,8 @@
     }
 
     loadCache();
+    const pending=readLocal(DRAFT);
+    if(pending){currentData=pending.data;fileSha=pending.sha}
     injectStyles();
     ensureCard();
     ensureDialog();
@@ -475,4 +506,7 @@
     // 隔离保护：绝不抛出影响主站
     if (window.console && console.warn) console.warn('[music-archive] isolated error:', err && err.message);
   }
+  }
+  if(typeof started!=='undefined'&&started&&!document.querySelector('#page.hidden'))init();
+  else window.addEventListener('sg-ready',init,{once:true});
 })();
