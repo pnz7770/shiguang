@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5e7da">
 <title>拾光集 · 私人回忆存档</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236c9fbe'/%3E%3Ctext x='16' y='23' font-size='18' text-anchor='middle' fill='%23f5e7da' font-family='serif' font-weight='bold'%3E拾%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=9"><link rel="stylesheet" href="room.css?v=14">
+<link rel="stylesheet" href="styles.css?v=token1"><link rel="stylesheet" href="room.css?v=14">
 <link rel="stylesheet" href="replay.css?v=10"><link rel="stylesheet" href="v2.css?v=202"></head>
 <body>
 
@@ -184,7 +184,14 @@
           </div>
           <div class="field">
             <label for="cfg-token">Fine-grained 令牌</label>
-            <input id="cfg-token" type="password" placeholder="github_pat_…" autocomplete="off">
+            <div class="token-tools">
+              <input id="cfg-token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off">
+              <button type="button" id="token-eye" aria-controls="cfg-token" aria-label="显示令牌" title="显示令牌">
+                <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="token-slash" d="M3 3L21 21"/></svg>
+              </button>
+              <button type="button" id="token-copy" aria-label="复制令牌">复制</button>
+            </div>
+            <small id="token-feedback" role="status">显示 15 秒后自动隐藏。复制后请妥善保管。</small>
           </div>
           <div class="field">
             <label for="cfg-branch">分支</label>
@@ -305,6 +312,6 @@
 <script src="replay.js?v=10"></script>
 <script src="atlas.js?v=201"></script>
 <script src="tea.js?v=202"></script>
-<script src="app.js?v=201"></script>
+<script src="app.js?v=201.1"></script>
 <script src="music-archive.js?v=201"></script></body>
 </html>

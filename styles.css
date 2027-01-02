@@ -639,3 +639,16 @@ input[type="date"] { color: var(--text); }
   .write-text { min-height: 240px; }
   .reader-text p { font-size: 16.5px; }
 }
+
+.token-tools { display:flex; align-items:center; gap:6px; }
+.token-tools #cfg-token { flex:1; min-width:0; }
+.token-tools button {
+  display:grid; place-items:center; height:44px; min-width:44px; cursor:pointer;
+  border:1px solid #37543c40; border-radius:12px; color:#304d39;
+  background:#37543c0a; font:600 14px var(--font-sans);
+}
+.token-tools #token-copy { padding:0 14px; background:#294936; color:#fff8df; }
+.token-tools button:hover { filter:brightness(1.15); }
+.token-tools button:focus-visible { outline:2px solid #a46922; outline-offset:2px; }
+.token-tools input[type=password] + button .token-slash { display:none; }
+#token-feedback { display:block; margin-top:5px; color:#69553c; font-size:12px; }

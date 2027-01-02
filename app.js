@@ -1076,3 +1076,44 @@ function setupStudio(){
 }
 
 checkLockOnBoot(boot);
+
+
+// Settings controls never persist the reveal state or log clipboard contents.
+(() => {
+  const field = document.getElementById('cfg-token');
+  const eye = document.getElementById('token-eye');
+  const copy = document.getElementById('token-copy');
+  const note = document.getElementById('token-feedback');
+  if (!field || !eye || !copy || !note) return;
+  const hint = note.textContent;
+  let timer;
+  function mask() {
+    clearTimeout(timer);
+    field.type = 'password';
+    eye.title = '显示令牌';
+    eye.setAttribute('aria-label', eye.title);
+    note.textContent = hint;
+  }
+  eye.onclick = () => {
+    if (field.type === 'text') return mask();
+    if (!field.value.trim()) { note.textContent = '请先填写令牌'; return; }
+    field.type = 'text';
+    eye.title = '隐藏令牌';
+    eye.setAttribute('aria-label', eye.title);
+    note.textContent = '令牌已显示，15 秒后自动隐藏';
+    timer = setTimeout(mask, 15000);
+  };
+  copy.onclick = async () => {
+    mask();
+    if (!field.value.trim()) { note.textContent = '请先填写令牌'; return; }
+    try {
+      await navigator.clipboard.writeText(field.value.trim());
+      note.textContent = '令牌已复制，使用后请清除剪贴板记录';
+    } catch {
+      note.textContent = '复制受限，请点小眼睛后手动选中复制';
+    }
+  };
+  for (const event of ['hashchange', 'pagehide', 'blur']) window.addEventListener(event, mask);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) mask(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') mask(); });
+})();
